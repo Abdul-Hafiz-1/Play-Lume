@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:play_lumee/screens/games/mafia_result_screen.dart';
 import '../../logic/mafia_engine.dart';
-import 'mafia_day_sceen.dart'; // Ensure filename matches exactly
+import '../../core/theme/lume_typography.dart';
+import 'mafia_noir_widgets.dart';
+import 'mafia_day_sceen.dart';
 
 class MafiaMorningScreen extends StatefulWidget {
   final MafiaSession session;
@@ -15,68 +17,146 @@ class MafiaMorningScreen extends StatefulWidget {
 }
 
 class _MafiaMorningScreenState extends State<MafiaMorningScreen> with TickerProviderStateMixin {
-  bool _isRevealed = false;
-  late AnimationController _revealController;
+  String _morningPhase = 'sunrise'; // 'sunrise', 'saved', 'killed', 'briefing'
+  int _killedIndex = 0;
   
-  // Track specific outcomes for cinematic branching
-  late bool _anySaved;
-  late List<String> _killedPlayers;
-  String? _winner;
+  // Story narration steps
+  int _storyStep = 0; // 0: awakens, 1: silent, 2: crowd gathers, 3: player found, 4: role reveal
+  Timer? _storyTimer;
+
+  late AnimationController _sunriseController;
+  late Animation<double> _sunriseFade;
+
+  late AnimationController _savedHeartbeatController;
+  late Animation<double> _savedGlow;
+
+  String _selectedSunriseText = "";
 
   @override
   void initState() {
     super.initState();
-    _revealController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
-    
-    _processNightResults();
+    _sunriseController = AnimationController(vsync: this, duration: const Duration(seconds: 2));
+    _sunriseFade = Tween<double>(begin: 0.0, end: 1.0).animate(_sunriseController);
 
-    _winner = widget.session.checkWinner();
+    _savedHeartbeatController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat(reverse: true);
+    _savedGlow = Tween<double>(begin: 0.2, end: 0.8).animate(_savedHeartbeatController);
 
-    // Start reveal sequence
-    Future.delayed(const Duration(milliseconds: 500), () => _revealController.forward());
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _isRevealed = true);
+    _selectRandomSunriseText();
+    _runMorningSequence();
+  }
+
+  void _selectRandomSunriseText() {
+    final rand = Random.secure();
+    final List<String> greetings = [
+      "The town wakes to unsettling silence...",
+      "Dawn breaks over anxious faces...",
+      "The village gathers, fearing the worst...",
+      "No one slept peacefully last night..."
+    ];
+    _selectedSunriseText = greetings[rand.nextInt(greetings.length)];
+  }
+
+  @override
+  void dispose() {
+    _sunriseController.dispose();
+    _savedHeartbeatController.dispose();
+    _storyTimer?.cancel();
+    super.dispose();
+  }
+
+  void _runMorningSequence() {
+    _sunriseController.forward().then((_) {
+      Future.delayed(const Duration(milliseconds: 1800), () {
+        if (!mounted) return;
+        _advanceSequence();
+      });
     });
   }
 
-  void _processNightResults() {
-    _killedPlayers = [];
-    _anySaved = false;
-
-    final targets = widget.session.lastMafiaTargets;
-    final doctorTarget = widget.session.lastDoctorTarget;
-
-    // Logic: If multiple Mafia hit different people, check each against the Doctor
-    for (var target in targets) {
-      if (target == doctorTarget) {
-        _anySaved = true;
+  void _advanceSequence() {
+    if (_morningPhase == 'sunrise') {
+      if (widget.session.lastDoctorSavedTarget) {
+        setState(() {
+          _morningPhase = 'saved';
+        });
+        HapticFeedback.heavyImpact();
+      } else if (widget.session.lastKilledPlayers.isNotEmpty) {
+        setState(() {
+          _morningPhase = 'killed';
+          _killedIndex = 0;
+          _storyStep = 0;
+        });
+        _runStoryTimeline();
       } else {
-        _killedPlayers.add(target);
-        widget.session.deceased.add(target);
+        setState(() {
+          _morningPhase = 'briefing';
+        });
+      }
+    } else if (_morningPhase == 'saved') {
+      if (widget.session.lastKilledPlayers.isNotEmpty) {
+        setState(() {
+          _morningPhase = 'killed';
+          _killedIndex = 0;
+          _storyStep = 0;
+        });
+        _runStoryTimeline();
+      } else {
+        setState(() {
+          _morningPhase = 'briefing';
+        });
+      }
+    } else if (_morningPhase == 'killed') {
+      if (_killedIndex < widget.session.lastKilledPlayers.length - 1) {
+        setState(() {
+          _killedIndex++;
+          _storyStep = 0;
+        });
+        _runStoryTimeline();
+      } else {
+        setState(() {
+          _morningPhase = 'briefing';
+        });
       }
     }
+  }
+
+  void _runStoryTimeline() {
+    _storyTimer?.cancel();
+    _storyTimer = Timer.periodic(const Duration(milliseconds: 1400), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        if (_storyStep < 4) {
+          _storyStep++;
+          if (_storyStep == 3) {
+            // Player name revealed with vibration trigger
+            HapticFeedback.vibrate();
+          } else if (_storyStep == 4) {
+            // Identity revealed
+            HapticFeedback.heavyImpact();
+            timer.cancel();
+          }
+        } else {
+          timer.cancel();
+        }
+      });
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF02040A),
+      backgroundColor: const Color(0xFF0C0214),
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // 💎 THE CINEMATIC BRANCHED BACKGROUND
-          _buildCinematicBackground(),
-
-          // 💎 FOG OVERLAY (Animated)
-          _buildMistOverlay(),
-
+          _buildMorningBackground(),
           SafeArea(
-            child: Center(
-              child: AnimatedSwitcher(
-                duration: const Duration(seconds: 1),
-                child: _isRevealed 
-                  ? _buildMorningOutcomeUI() 
-                  : _buildSuspenseUI(),
-              ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 500),
+              child: _buildPhaseContent(),
             ),
           ),
         ],
@@ -84,188 +164,417 @@ class _MafiaMorningScreenState extends State<MafiaMorningScreen> with TickerProv
     );
   }
 
-  Widget _buildCinematicBackground() {
-    // Branching Logic: If someone was killed, show the Crime Scene. 
-    // If EVERYONE was saved (and targets existed), show the Miracle.
-    String imageAsset = 'assets/murder_scene.jpg';
-    if (_killedPlayers.isEmpty && _anySaved) {
-      imageAsset = 'assets/hospital_save.jpg';
-    } else if (_killedPlayers.isEmpty && !_anySaved) {
-      // Default foggy morning if no actions were taken
-      imageAsset = 'assets/morning_mist.jpg'; 
+  Widget _buildMorningBackground() {
+    if (_morningPhase == 'sunrise' || _morningPhase == 'briefing') {
+      return Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [
+              Color(0xFFB35940), // Dawn Orange
+              Color(0xFF6B2D5C), // Purple sunrise
+              Color(0xFF0C0214),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+      );
     }
-    
-    return AnimatedBuilder(
-      animation: _revealController,
-      builder: (context, _) {
-        return ImageFiltered(
-          imageFilter: ImageFilter.blur(
-            sigmaX: (1 - _revealController.value) * 40,
-            sigmaY: (1 - _revealController.value) * 40,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              image: DecorationImage(
-                image: AssetImage(imageAsset),
-                fit: BoxFit.cover,
-                colorFilter: ColorFilter.mode(
-                  Colors.black.withOpacity(0.5 * (1 - _revealController.value)),
-                  BlendMode.darken,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return Container(
+      color: const Color(0xFF0C0214),
     );
   }
 
-  Widget _buildMistOverlay() {
-    return AnimatedBuilder(
-      animation: _revealController,
-      builder: (context, _) => Opacity(
-        opacity: 1 - _revealController.value,
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              colors: [Colors.white.withOpacity(0.1), Colors.transparent],
-              radius: 1.5,
+  Widget _buildPhaseContent() {
+    switch (_morningPhase) {
+      case 'sunrise':
+        return _buildSunriseUI();
+      case 'saved':
+        return _buildSavedUI();
+      case 'killed':
+        return _buildKilledUI();
+      case 'briefing':
+      default:
+        return _buildBriefingUI();
+    }
+  }
+
+  Widget _buildSunriseUI() {
+    return FadeTransition(
+      opacity: _sunriseFade,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.wb_twilight_rounded, color: Color(0xFFFFB800), size: 72),
+            const SizedBox(height: 18),
+            Text(
+              "THE DAWN BREAKS",
+              style: TextStyle(
+                color: const Color(0xFFFFB800),
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                fontFamily: LumeTypography.headingFamily,
+                letterSpacing: 2,
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                _selectedSunriseText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFFF8EAFF), fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildMorningOutcomeUI() {
-    bool tragedy = _killedPlayers.isNotEmpty;
+  Widget _buildSavedUI() {
+    final docRole = MafiaRole.getRole('DOCTOR');
 
-    return Column(
-      key: const ValueKey("outcome"),
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-            child: Container(
-              padding: const EdgeInsets.all(30),
-              width: 320,
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.4),
-                border: Border.all(
-                  color: tragedy ? Colors.redAccent.withOpacity(0.2) : Colors.tealAccent.withOpacity(0.2)
-                ),
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: Column(
+        // 60/40 Split: Top 60% Doctor Character artwork
+        Column(
+          children: [
+            Expanded(
+              flex: 6,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Text(tragedy ? "A TRAGEDY STRUCK" : "A MEDICAL MIRACLE", 
-                    style: TextStyle(
-                      fontSize: 12, 
-                      letterSpacing: 8, 
-                      color: tragedy ? Colors.redAccent : Colors.tealAccent, 
-                      fontWeight: FontWeight.bold
-                    )),
-                  const SizedBox(height: 20),
-                  
-                  if (_anySaved) 
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 10),
-                      child: Text("THE DOCTOR SAVED THE TARGET", 
-                        style: TextStyle(color: Colors.tealAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                  Image.asset(docRole.assetPath, fit: BoxFit.cover),
+                  Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0x660C0214), Color(0xFF0C0214)],
+                      ),
                     ),
-                  
-                  Text(
-                    tragedy ? "${_killedPlayers.join(", ")} ELIMINATED" : "NO ONE DIED IN THE NIGHT",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white)
                   ),
-
-                  if (tragedy) ...[
-                    const SizedBox(height: 15),
-                    ..._killedPlayers.map((p) => Text(
-                      "$p WAS THE ${widget.session.roles[p]!.toUpperCase()}",
-                      style: const TextStyle(color: Colors.white38, fontSize: 11, letterSpacing: 2)
-                    )),
-                  ]
                 ],
               ),
             ),
-          ),
+            const Expanded(flex: 4, child: SizedBox.shrink()),
+          ],
         ),
-        const SizedBox(height: 60),
-        
-        _buildGlassButton(
-          _winner != null ? "FINAL VERDICT" : "PROCEED TO TOWN SQUARE", 
-          () {
-            // Reset temporary Night-targets before day starts
-            widget.session.lastMafiaTargets.clear();
-            widget.session.lastDoctorTarget = null;
-            
-            if (_winner != null) {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => MafiaResultScreen(winner: _winner!, session: widget.session),
-                ),
-              );
-            }else {
-              Navigator.pushReplacement(context, MaterialPageRoute(
-                builder: (context) => MafiaDayScreen(session: widget.session)
-              ));
-            }
-          }
+        Positioned.fill(child: const FloatingParticlesOverlay(color: Color(0xFF00CED1))),
+
+        Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              AnimatedBuilder(
+                animation: _savedHeartbeatController,
+                builder: (context, child) {
+                  return Transform.scale(
+                    scale: 0.9 + _savedGlow.value * 0.15,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF00CED1).withOpacity(0.08),
+                        border: Border.all(color: const Color(0xFF00CED1).withOpacity(_savedGlow.value)),
+                      ),
+                      child: child,
+                    ),
+                  );
+                },
+                child: const Icon(Icons.favorite_rounded, color: Color(0xFF00CED1), size: 36),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                "Someone survived tonight.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFFF8EAFF), fontSize: 24, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                "No one died.",
+                style: TextStyle(color: Color(0xFF00CED1), fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 24),
+              MafiaPrimaryButton(
+                label: "PROCEED",
+                onPressed: _advanceSequence,
+              ),
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildSuspenseUI() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildKilledUI() {
+    final killedPlayerName = widget.session.lastKilledPlayers[_killedIndex];
+    final roleId = widget.session.roles[killedPlayerName]!;
+    final role = MafiaRole.getRole(roleId);
+
+    // 60/40 Split backdrop
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        const Text("WAKING THE VILLAGE...", 
-          style: TextStyle(color: Colors.white24, letterSpacing: 10, fontSize: 10, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 30),
-        SizedBox(
-          width: 40, height: 40,
-          child: CircularProgressIndicator(
-            strokeWidth: 1, 
-            color: Colors.white.withOpacity(0.2)
+        Column(
+          children: [
+            Expanded(
+              flex: 6,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_storyStep == 4 && widget.session.revealEliminatedRoles) ...[
+                    Image.asset(role.assetPath, fit: BoxFit.cover),
+                    Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Color(0x770C0214), Color(0xFF0C0214)],
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    Container(color: Colors.black),
+                    Opacity(
+                      opacity: 0.12,
+                      child: Image.asset(role.assetPath, fit: BoxFit.cover),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const Expanded(flex: 4, child: SizedBox.shrink()),
+          ],
+        ),
+        const Positioned.fill(child: FloatingParticlesOverlay(color: Color(0xFFE11D48))),
+
+        Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              // Sequential Narration Display
+              if (_storyStep == 0)
+                const Text(
+                  "The village awakens...",
+                  style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 18, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic),
+                ),
+              if (_storyStep == 1)
+                const Text(
+                  "...The streets are silent.",
+                  style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 18, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic),
+                ),
+              if (_storyStep == 2)
+                const Text(
+                  "A crowd gathers near the square...",
+                  style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 18, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic),
+                ),
+              if (_storyStep >= 3) ...[
+                Text(
+                  killedPlayerName.toUpperCase(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFFF8EAFF),
+                    fontSize: 34,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 2,
+                    fontFamily: LumeTypography.headingFamily,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  "WAS ELIMINATED",
+                  style: TextStyle(color: Color(0xFFE11D48), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2.0),
+                ),
+              ],
+
+              const SizedBox(height: 20),
+
+              // Final revealed role step
+              if (_storyStep == 4) ...[
+                if (widget.session.revealEliminatedRoles) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: role.accentColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      role.alignment,
+                      style: TextStyle(color: role.accentColor, fontSize: 10, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    role.name.toUpperCase(),
+                    style: TextStyle(color: role.accentColor, fontSize: 20, fontWeight: FontWeight.w900),
+                  ),
+                ] else ...[
+                  const Text(
+                    "Their role remains hidden in the shadows.",
+                    style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 13),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                MafiaPrimaryButton(
+                  label: "CONTINUE",
+                  onPressed: _advanceSequence,
+                ),
+              ] else ...[
+                const SizedBox(height: 60),
+              ],
+              const SizedBox(height: 10),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildGlassButton(String text, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            width: 280, height: 60,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: Center(
-              child: Text(text, 
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 2))
+  Widget _buildBriefingUI() {
+    final winner = widget.session.checkWinner();
+    final sabotaged = widget.session.saboteurActiveLastNight;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Column(
+        children: [
+          MafiaHeader(
+            title: "MORNING SUMMARY",
+            subtitle: "SURVIVORS BRIEFING",
+            isNight: false,
+          ),
+          const SizedBox(height: 12),
+
+          Expanded(
+            child: ListView(
+              physics: const BouncingScrollPhysics(),
+              children: [
+                if (sabotaged) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF7F50).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFFF7F50).withOpacity(0.20)),
+                    ),
+                    child: Row(
+                      children: const [
+                        Icon(Icons.wifi_off_rounded, color: Color(0xFFFF7F50), size: 22),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            "Something interfered with Town capabilities during the night...",
+                            style: TextStyle(color: Color(0xFFFF7F50), fontSize: 13, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                if (widget.session.loudmouthClue != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF97316).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFF97316).withOpacity(0.20)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.campaign_rounded, color: Color(0xFFF97316), size: 22),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            widget.session.loudmouthClue!,
+                            style: const TextStyle(color: Color(0xFFF97316), fontSize: 13, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                if (widget.session.morningClues.isNotEmpty) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Text("REPORTER INTELLIGENCE", style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                  ),
+                  ...widget.session.morningClues.map((clue) => _buildParchmentCard(clue, const Color(0xFFFFB800))),
+                  const SizedBox(height: 12),
+                ],
+
+                if (widget.session.morningRumors.isNotEmpty) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Text("GOSSIP WHISPERS", style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                  ),
+                  ...widget.session.morningRumors.map((rumor) => _buildParchmentCard(rumor, const Color(0xFFD946EF))),
+                  const SizedBox(height: 12),
+                ],
+
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Text("NIGHT ELIMINATIONS", style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                ),
+                if (widget.session.lastKilledPlayers.isEmpty)
+                  _buildParchmentCard("A quiet night brings temporary relief to the valley.", const Color(0xFF10B981))
+                else
+                  ...widget.session.lastKilledPlayers.map((p) => _buildParchmentCard("$p has left the valley.", const Color(0xFFE11D48))),
+              ],
             ),
           ),
-        ),
+          const SizedBox(height: 12),
+
+          MafiaPrimaryButton(
+            label: winner != null ? "FINAL VERDICT" : "PROCEED TO SQUARE",
+            onPressed: () {
+              if (winner != null) {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => MafiaResultScreen(winner: winner, session: widget.session)),
+                );
+              } else {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => MafiaDayScreen(session: widget.session)),
+                );
+              }
+            },
+          ),
+        ],
       ),
     );
   }
 
-  @override
-  void dispose() {
-    _revealController.dispose();
-    super.dispose();
+  Widget _buildParchmentCard(String desc, Color accent) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xAA11051D),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: accent.withOpacity(0.3), width: 1.2),
+          boxShadow: [
+            BoxShadow(color: accent.withOpacity(0.06), blurRadius: 10),
+          ],
+        ),
+        child: Text(
+          desc,
+          style: const TextStyle(color: Color(0xFFF8EAFF), fontSize: 13, height: 1.45, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../services/firebase_service.dart';
 import '../../models/game_model.dart';
 import '../../core/navigation.dart';
+import '../../core/theme/lume_typography.dart';
 
 class MostLikelyToScreen extends StatefulWidget {
   final String roomCode;
@@ -21,74 +22,153 @@ class _MostLikelyToScreenState extends State<MostLikelyToScreen> {
   String? _selectedPlayerId;
   bool _isLoading = false;
 
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      body: Stack(
-        children: [
-          // Ambient Glows (Consistent with Sync/Liar games)
-          Positioned(top: -150, left: -50, child: _glowOrb(400, Colors.blueAccent.withOpacity(0.1))),
-          Positioned(bottom: -150, right: -50, child: _glowOrb(400, Colors.purpleAccent.withOpacity(0.05))),
-          
-          SafeArea(
-            child: StreamBuilder<DocumentSnapshot>(
-              stream: firebaseService.getRoomStream(widget.roomCode),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData || !snapshot.data!.exists) {
-                  return const Center(child: CircularProgressIndicator(color: Colors.blueAccent));
-                }
-
-                final roomData = snapshot.data!.data() as Map<String, dynamic>;
-                final String currentUserId = firebaseService.userId ?? '';
-                final List<dynamic> players = roomData['players'] ?? [];
-                final Map<String, dynamic>? me = players.firstWhereOrNull((p) => p['userId'] == currentUserId);
-
-                if (me == null) return const Center(child: Text("RECONNECTING...", style: TextStyle(color: Colors.white24)));
-
-                final String phase = roomData['gamePhase'] ?? 'votingMLT';
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 20),
-                      _buildHeader(roomData['currentRound'] ?? 1, roomData['totalRounds'] ?? 5, me['score'] ?? 0),
-                      const SizedBox(height: 20),
-                      Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 500),
-                          child: _buildPhaseUI(phase, roomData, me, players),
-                        ),
-                      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
                     ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
-          ),
-        ],
+            SafeArea(
+              child: StreamBuilder<DocumentSnapshot>(
+                stream: firebaseService.getRoomStream(widget.roomCode),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData || !snapshot.data!.exists) {
+                    return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
+                  }
+
+                  final roomData = snapshot.data!.data() as Map<String, dynamic>;
+                  final String currentUserId = firebaseService.userId ?? '';
+                  final List<dynamic> players = roomData['players'] ?? [];
+                  final Map<String, dynamic>? me = players.firstWhereOrNull((p) => p['userId'] == currentUserId);
+
+                  if (me == null) {
+                    return const Center(
+                      child: Text("RECONNECTING...", style: TextStyle(color: Color(0xFF76539B), fontWeight: FontWeight.bold)),
+                    );
+                  }
+
+                  final String phase = roomData['gamePhase'] ?? 'votingMLT';
+                  final int currentRound = roomData['currentRound'] ?? 1;
+                  final int totalRounds = roomData['totalRounds'] ?? 5;
+
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 680),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isDesktop ? 40.0 : 24.0,
+                          vertical: isDesktop ? 36.0 : 24.0,
+                        ),
+                        child: Column(
+                          children: [
+                            _buildHeader(currentRound, totalRounds, me['score'] ?? 0),
+                            const SizedBox(height: 24),
+                            Expanded(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 400),
+                                child: _buildPhaseUI(phase, roomData, me, players),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildHeader(int round, int total, int score) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text("SOCIAL PROFILING", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-            Text("ROUND $round/$total", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
-          ],
+        InkWell(
+          onTap: () => Navigator.pop(context),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withOpacity(0.45),
+              border: Border.all(color: Colors.white.withOpacity(0.50)),
+            ),
+            child: const Center(
+              child: Icon(Icons.close_rounded, color: Color(0xFF2F0C7A), size: 18),
+            ),
+          ),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            const Text("CREDITS", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-            Text("$score", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.w900, fontSize: 18)),
-          ],
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Most Likely To...",
+                style: TextStyle(
+                  color: Color(0xFF2F0A68),
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: LumeTypography.headingFamily,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                "Round $round of $total  •  $score PTS",
+                style: const TextStyle(
+                  color: Color(0xFF76539B),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: LumeTypography.bodyFamily,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -99,70 +179,102 @@ class _MostLikelyToScreenState extends State<MostLikelyToScreen> {
       case 'votingMLT': return _buildVotingPhase(roomData, me, players);
       case 'revealMLT': return _buildRevealPhase(roomData, players);
       case 'gameOver': return _buildGameOver(players);
-      default: return const Center(child: CircularProgressIndicator());
+      default: return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
     }
   }
 
-  // --- PHASE 1: VOTING (Neural Select) ---
   Widget _buildVotingPhase(Map<String, dynamic> roomData, Map<String, dynamic> me, List<dynamic> players) {
     bool hasVoted = me['votedFor'] != null;
     int round = roomData['currentRound'] ?? 1;
 
-    if (hasVoted) return _buildStatusCard("VOTE ENCRYPTED", "WAITING FOR SOCIAL CONSENSUS...", Icons.radar, Colors.blueAccent);
+    if (hasVoted) return _buildStatusCard("VOTE ENCRYPTED", "WAITING FOR SOCIAL CONSENSUS...", Icons.radar_rounded, const Color(0xFF8B5CF6));
 
     return Column(
-      key: ValueKey("MLT_Input_Round_$round"), // Auto-reset selection every round
+      key: ValueKey("MLT_Input_Round_$round"),
       children: [
-        const SizedBox(height: 20),
-        // Glassmorphism Question Card
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(30),
+          padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.03),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white10),
+            color: const Color(0x66FFFFFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F2F0C7A),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
           ),
           child: Column(
             children: [
-              const Text("INQUIRY", style: TextStyle(color: Colors.blueAccent, letterSpacing: 4, fontSize: 10, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 20),
+              const Text("INQUIRY", style: TextStyle(color: Color(0xFF8B5CF6), letterSpacing: 2, fontSize: 11, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 18),
               Text(
                 roomData['currentQuestionText']?.toUpperCase() ?? "LOADING...",
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 1.2),
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF2F0A68), height: 1.2),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 30),
+        const SizedBox(height: 24),
         Expanded(
           child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
             itemCount: players.length,
             itemBuilder: (context, index) {
               final p = players[index];
               bool isSelected = _selectedPlayerId == p['userId'];
+              final emoji = _getEmojiForIndex(index);
+
               return GestureDetector(
                 onTap: () {
                   HapticFeedback.lightImpact();
                   setState(() => _selectedPlayerId = p['userId']);
                 },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
+                child: Container(
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: isSelected ? Colors.blueAccent.withOpacity(0.1) : Colors.white.withOpacity(0.02),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: isSelected ? Colors.blueAccent : Colors.white.withOpacity(0.05)),
+                    color: isSelected ? const Color(0x338B5CF6) : const Color(0x66FFFFFF),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isSelected ? const Color(0xFF8B5CF6) : const Color(0x66FFFFFF),
+                      width: 1.2,
+                    ),
                   ),
                   child: Row(
                     children: [
-                      Icon(isSelected ? Icons.radio_button_checked : Icons.radio_button_off, 
-                           color: isSelected ? Colors.blueAccent : Colors.white24, size: 20),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                          ),
+                          shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                      ),
                       const SizedBox(width: 16),
-                      Text(p['nickname'].toUpperCase(), 
-                           style: TextStyle(color: isSelected ? Colors.white : Colors.white70, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, letterSpacing: 1)),
+                      Expanded(
+                        child: Text(
+                          p['nickname'].toUpperCase(), 
+                          style: TextStyle(
+                            color: const Color(0xFF2F0A68), 
+                            fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700, 
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, 
+                        color: isSelected ? const Color(0xFF8B5CF6) : const Color(0x99805AB8), 
+                        size: 20,
+                      ),
                     ],
                   ),
                 ),
@@ -170,7 +282,7 @@ class _MostLikelyToScreenState extends State<MostLikelyToScreen> {
             },
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         _buildActionBtn("LOCK IN NOMINATION", () async {
           if (_selectedPlayerId == null) return;
           setState(() => _isLoading = true);
@@ -181,7 +293,6 @@ class _MostLikelyToScreenState extends State<MostLikelyToScreen> {
     );
   }
 
-  // --- PHASE 2: REVEAL (Data Breakdown) ---
   Widget _buildRevealPhase(Map<String, dynamic> roomData, List<dynamic> players) {
     bool isHost = roomData['hostId'] == firebaseService.userId;
     var sorted = List.from(players);
@@ -191,53 +302,89 @@ class _MostLikelyToScreenState extends State<MostLikelyToScreen> {
 
     return Column(
       children: [
-        const SizedBox(height: 20),
-        const Text("GROUP CONSENSUS", style: TextStyle(color: Colors.white24, letterSpacing: 4, fontSize: 10)),
-        const SizedBox(height: 30),
+        const Text("GROUP CONSENSUS", style: TextStyle(color: Color(0xFF76539B), letterSpacing: 2, fontSize: 11, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 16),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: Colors.blueAccent.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: Colors.blueAccent.withOpacity(0.3), width: 2),
+            color: const Color(0x66FFFFFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F2F0C7A),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
           ),
           child: Column(
             children: [
-              Text(winnerNames.toUpperCase(), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 1)),
-              const SizedBox(height: 12),
-              Text("$maxVotes VOTES RECEIVED", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 2)),
+              Text(
+                winnerNames.toUpperCase(), 
+                textAlign: TextAlign.center, 
+                style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 28, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                "$maxVotes VOTES RECEIVED", 
+                style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.0),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 40),
-        const Text("DISTRIBUTION LOGS", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
+        const Text("DISTRIBUTION LOGS", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        const SizedBox(height: 16),
         Expanded(
           child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
             itemCount: players.length,
             itemBuilder: (context, index) {
               final p = players[index];
-              double percent = players.length == 0 ? 0 : (p['votesReceived'] ?? 0) / players.length;
+              double percent = players.isEmpty ? 0 : (p['votesReceived'] ?? 0) / players.length;
+              final emoji = _getEmojiForIndex(index);
+
               return Padding(
-                padding: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.only(bottom: 16),
                 child: Column(
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(p['nickname'].toUpperCase(), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
-                        Text("${p['votesReceived'] ?? 0}", style: const TextStyle(color: Colors.blueAccent, fontSize: 12, fontWeight: FontWeight.bold)),
+                        Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: ShapeDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                            ),
+                            shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: Text(emoji, style: const TextStyle(fontSize: 14)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            p['nickname'].toUpperCase(), 
+                            style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 13, fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                        Text(
+                          "${p['votesReceived'] ?? 0} Votes", 
+                          style: const TextStyle(color: Color(0xFF8B5CF6), fontSize: 13, fontWeight: FontWeight.w900),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: LinearProgressIndicator(
                         value: percent,
-                        backgroundColor: Colors.white.withOpacity(0.05),
-                        color: Colors.blueAccent,
-                        minHeight: 4,
+                        backgroundColor: Colors.white.withOpacity(0.40),
+                        color: const Color(0xFF8B5CF6),
+                        minHeight: 6,
                       ),
                     ),
                   ],
@@ -246,68 +393,132 @@ class _MostLikelyToScreenState extends State<MostLikelyToScreen> {
             },
           ),
         ),
-        if (isHost) _buildActionBtn("CONTINUE", () async {
-          if ((roomData['currentRound'] ?? 1) >= (roomData['totalRounds'] ?? 5)) {
-            await firebaseService.nextPhase(widget.roomCode, 'gameOver');
-          } else {
-            await firebaseService.nextRound(widget.roomCode, widget.gameId);
-          }
-        }),
+        if (isHost)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _buildActionBtn("CONTINUE", () async {
+              if ((roomData['currentRound'] ?? 1) >= (roomData['totalRounds'] ?? 5)) {
+                await firebaseService.nextPhase(widget.roomCode, 'gameOver');
+              } else {
+                await firebaseService.nextRound(widget.roomCode, widget.gameId);
+              }
+            }),
+          ),
       ],
     );
-  }
-
-  // --- UI HELPERS ---
-
-  Widget _buildActionBtn(String label, VoidCallback onTap) {
-    return ElevatedButton(
-      onPressed: _isLoading ? null : onTap,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.blueAccent,
-        minimumSize: const Size(double.infinity, 60),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      ),
-      child: _isLoading ? const CircularProgressIndicator(color: Colors.white) : Text(label, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, color: Colors.white)),
-    );
-  }
-
-  Widget _buildStatusCard(String title, String sub, IconData icon, Color color) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, color: color, size: 60),
-        const SizedBox(height: 20),
-        Text(title, style: TextStyle(color: color, fontWeight: FontWeight.bold, letterSpacing: 2)),
-        const SizedBox(height: 8),
-        Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white24, fontSize: 10)),
-      ],
-    );
-  }
-
-  Widget _glowOrb(double size, Color color) {
-    return Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 40)]));
   }
 
   Widget _buildGameOver(List<dynamic> players) {
     players.sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
     return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.emoji_events, color: Colors.amber, size: 80),
-        const SizedBox(height: 20),
-        const Text("FINAL PROFILE", style: TextStyle(color: Colors.white24, letterSpacing: 4)),
-        const SizedBox(height: 20),
+        const Icon(Icons.emoji_events_rounded, color: Color(0xFFFFB800), size: 84),
+        const SizedBox(height: 16),
+        const Text("FINAL PROFILE", style: TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 2)),
+        const SizedBox(height: 16),
         Expanded(
           child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
             itemCount: players.length,
-            itemBuilder: (context, index) => ListTile(
-              title: Text(players[index]['nickname'].toUpperCase(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              trailing: Text("${players[index]['score']} PTS", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
-            ),
+            itemBuilder: (context, index) {
+              final emoji = _getEmojiForIndex(index);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.0),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                        ),
+                        shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        players[index]['nickname'].toUpperCase(), 
+                        style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Text(
+                      "${players[index]['score']} PTS", 
+                      style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900),
+                    )
+                  ],
+                ),
+              );
+            },
           ),
         ),
+        const SizedBox(height: 16),
         _buildActionBtn("TERMINATE SESSION", () => AppNavigation.goHome(context)),
       ],
+    );
+  }
+
+  Widget _buildActionBtn(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: _isLoading ? null : onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 60,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33FFB800),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: _isLoading
+            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF2B0759)))
+            : Text(
+                label,
+                style: const TextStyle(color: Color(0xFF2B0759), fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 1.0),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildStatusCard(String title, String sub, IconData icon, Color color) {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          color: const Color(0x66FFFFFF),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 54), 
+            const SizedBox(height: 16),
+            Text(title, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1.5)),
+            const SizedBox(height: 8),
+            Text(sub, style: const TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
     );
   }
 }

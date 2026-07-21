@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../core/navigation.dart';
 import 'package:flutter/services.dart';
 import '../../services/firebase_service.dart';
+import '../../core/theme/lume_typography.dart';
+import '../../widgets/game/lume_privacy_screen.dart';
 
 class LocalSyncGameScreen extends StatefulWidget {
   final List<String> players;
@@ -15,7 +17,6 @@ class LocalSyncGameScreen extends StatefulWidget {
 }
 
 class _LocalSyncGameScreenState extends State<LocalSyncGameScreen> with TickerProviderStateMixin {
-  // Game Logic
   int _currentRound = 1;
   double _totalRounds = 3.0;
   int _currentPlayerIndex = 0;
@@ -32,6 +33,15 @@ class _LocalSyncGameScreenState extends State<LocalSyncGameScreen> with TickerPr
   late AnimationController _bgPulseController;
   String _currentCategory = "";
 
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -43,9 +53,16 @@ class _LocalSyncGameScreenState extends State<LocalSyncGameScreen> with TickerPr
     _pullCategoryFromService();
   }
 
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scanLineController.dispose();
+    _bgPulseController.dispose();
+    super.dispose();
+  }
+
   void _pullCategoryFromService() {
     setState(() {
-      // Pulling from the shared list in FirebaseService
       _currentCategory = (FirebaseService().syncQuestions..shuffle()).first;
     });
   }
@@ -92,22 +109,62 @@ class _LocalSyncGameScreenState extends State<LocalSyncGameScreen> with TickerPr
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF020408),
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          _buildAnimatedMeshBackground(),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 600),
-                child: _buildBody(),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isDesktop ? 40.0 : 24.0,
+                      vertical: isDesktop ? 36.0 : 24.0,
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 400),
+                      child: _buildBody(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -120,245 +177,244 @@ class _LocalSyncGameScreenState extends State<LocalSyncGameScreen> with TickerPr
     return _buildInputUI();
   }
 
-  // --- 🌌 CREATIVE GLASS COMPONENTS ---
-
-  Widget _buildAnimatedMeshBackground() {
-    return AnimatedBuilder(
-      animation: _bgPulseController,
-      builder: (context, child) {
-        return Stack(
-          children: [
-            Positioned.fill(child: Container(color: const Color(0xFF020408))),
-            // Moving Neural Orbs
-            Positioned(
-              top: -100 + (50 * _bgPulseController.value),
-              left: -50,
-              child: _glowOrb(400, Colors.blueAccent.withOpacity(0.1)),
-            ),
-            Positioned(
-              bottom: -100,
-              right: -50 + (50 * _bgPulseController.value),
-              child: _glowOrb(350, Colors.purpleAccent.withOpacity(0.08)),
-            ),
-            // Technical Grid Overlay
-            Positioned.fill(
-              child: Opacity(
-                opacity: 0.02,
-                child: CustomPaint(painter: GridPainter()),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildCreativeGlassCard({required Widget child, Color? accentColor}) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(35),
-        // Specular highlight border
-        border: Border.all(
-          width: 1.5,
-          color: (accentColor ?? Colors.white).withOpacity(0.15),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: (accentColor ?? Colors.blueAccent).withOpacity(0.05),
-            blurRadius: 30,
-            spreadRadius: 5,
-          )
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(35),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: Container(
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withOpacity(0.08),
-                  Colors.white.withOpacity(0.01),
-                ],
-              ),
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --- 📟 PHASE UI: SETUP ---
+  // --- SETUP UI ---
   Widget _buildSetupUI() {
     return Column(
       key: const ValueKey('setup'),
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Text("NEURAL INITIALIZATION", 
-          style: TextStyle(color: Colors.blueAccent, letterSpacing: 8, fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 12)),
-        const SizedBox(height: 40),
-        _buildCreativeGlassCard(
-          child: Column(
-            children: [
-              const Text("SESSION DEPTH", style: TextStyle(color: Colors.white24, letterSpacing: 2, fontSize: 10)),
-              const SizedBox(height: 20),
-              Text("${_totalRounds.toInt()} ROUNDS", style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 4)),
-              Slider(
-                value: _totalRounds,
-                min: 1, max: 10,
-                divisions: 9,
-                activeColor: Colors.blueAccent,
-                onChanged: (v) => setState(() => _totalRounds = v),
-              ),
-            ],
+        _buildHeader("NEURAL INITIALIZATION", "SETUP GAME"),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: const Color(0x66FFFFFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
           ),
-        ),
-        const SizedBox(height: 40),
-        _buildTacticalButton("ESTABLISH LINK", () => setState(() => _isSetupPhase = false)),
-      ],
-    );
-  }
-
-  // --- 📟 PHASE UI: INPUT ---
-  Widget _buildInputUI() {
-    return Column(
-      key: const ValueKey('input'),
-      children: [
-        const SizedBox(height: 30),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text("ROUND ${_currentRound}/${_totalRounds.toInt()}", style: const TextStyle(color: Colors.white24, fontFamily: 'monospace', fontSize: 10)),
-            Text("NODE: ${widget.players[_currentPlayerIndex]}", style: const TextStyle(color: Colors.blueAccent, fontFamily: 'monospace', fontSize: 10)),
-          ],
-        ),
-        const SizedBox(height: 40),
-        _buildCreativeGlassCard(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Text("SYNC TARGET", style: TextStyle(color: Colors.white24, letterSpacing: 4, fontSize: 9)),
-              const SizedBox(height: 20),
-              Text(_currentCategory, 
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Total rounds",
+                    style: TextStyle(color: Color(0xFF2F0A68), fontSize: 14, fontWeight: FontWeight.w900),
+                  ),
+                  Text(
+                    "${_totalRounds.toInt()} rounds",
+                    style: const TextStyle(color: Color(0xFF76539B), fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: const Color(0xFFFFB800),
+                  inactiveTrackColor: const Color(0x33805AB8),
+                  trackHeight: 6,
+                  thumbColor: const Color(0xFFFFB800),
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+                ),
+                child: Slider(
+                  value: _totalRounds,
+                  min: 1, max: 10, divisions: 9,
+                  onChanged: (v) => setState(() => _totalRounds = v),
+                ),
+              ),
             ],
           ),
         ),
         const Spacer(),
-        _buildDataEntryField(),
-        const SizedBox(height: 40),
-        _buildFingerprintScanner(),
-        const SizedBox(height: 50),
+        _buildActionBtn("ESTABLISH LINK", () => setState(() => _isSetupPhase = false)),
       ],
     );
   }
 
-  Widget _buildDataEntryField() {
-    return TextField(
-      controller: _controller,
-      obscureText: true,
-      textAlign: TextAlign.center,
-      style: const TextStyle(color: Colors.white, fontSize: 26, letterSpacing: 12),
-      decoration: InputDecoration(
-        hintText: "TYPE_SECRET",
-        hintStyle: const TextStyle(color: Colors.white10, fontSize: 12, letterSpacing: 4, fontFamily: 'monospace'),
-        border: InputBorder.none,
-        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.blueAccent.withOpacity(0.2))),
-        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.blueAccent)),
-      ),
-    );
-  }
-
-  Widget _buildFingerprintScanner() {
-    return GestureDetector(
-      onLongPressStart: (_) => _handleFingerprintScan(),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Outer Pulse Ring
-          if (_isScanning)
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.0, end: 1.0),
-              duration: const Duration(milliseconds: 1200),
-              builder: (context, value, child) => SizedBox(
-                width: 120, height: 120,
-                child: CircularProgressIndicator(value: value, color: Colors.blueAccent, strokeWidth: 2),
-              ),
-            ),
-          // Scanner Body
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            height: 90, width: 90,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _isScanning ? Colors.blueAccent.withOpacity(0.2) : Colors.white.withOpacity(0.05),
-              border: Border.all(color: _isScanning ? Colors.blueAccent : Colors.white24, width: 1.5),
-              boxShadow: _isScanning ? [BoxShadow(color: Colors.blueAccent.withOpacity(0.3), blurRadius: 30)] : [],
-            ),
-            child: Icon(Icons.fingerprint, color: _isScanning ? Colors.blueAccent : Colors.white38, size: 45),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // --- 📟 PHASE UI: PASS SCREEN ---
-  Widget _buildPassScreen() {
-    return Column(
-      key: const ValueKey('pass'),
-      mainAxisAlignment: MainAxisAlignment.center,
+  // --- INPUT UI ---
+  Widget _buildInputUI() {
+    return ListView(
+      key: const ValueKey('input'),
+      physics: const BouncingScrollPhysics(),
       children: [
-        const Icon(Icons.security, color: Colors.blueAccent, size: 50),
-        const SizedBox(height: 30),
-        _buildCreativeGlassCard(
-          accentColor: Colors.amberAccent,
+        _buildHeader(
+          "ROUND ${_currentRound} OF ${_totalRounds.toInt()}",
+          "NODE: ${widget.players[_currentPlayerIndex].toUpperCase()}",
+        ),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(32),
+          decoration: BoxDecoration(
+            color: const Color(0x66FFFFFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F2F0C7A),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
           child: Column(
             children: [
-              const Text("SECURE HANDOVER", style: TextStyle(color: Colors.amberAccent, letterSpacing: 4, fontSize: 10, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 30),
-              Text(widget.players[_currentPlayerIndex + 1].toUpperCase(), 
-                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 10),
-              const Text("RE-ESTABLISH CONTACT", style: TextStyle(color: Colors.white24, fontSize: 10)),
+              const Text(
+                "SYNC TARGET",
+                style: TextStyle(color: Color(0xFF8B5CF6), letterSpacing: 2, fontSize: 11, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                _currentCategory,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 24, fontWeight: FontWeight.w900, height: 1.2),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 40),
-        _buildTacticalButton("I AM ${widget.players[_currentPlayerIndex + 1]}", () {
+        const SizedBox(height: 36),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: const Color(0xEEF7EEFF),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0x33805AB8), width: 1.0),
+          ),
+          child: TextField(
+            controller: _controller,
+            obscureText: true,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 18, fontWeight: FontWeight.bold),
+            decoration: const InputDecoration(
+              hintText: "TYPE RESPONSE...",
+              hintStyle: TextStyle(color: Color(0x99805AB8), fontSize: 14),
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 20),
+            ),
+          ),
+        ),
+        const SizedBox(height: 36),
+        GestureDetector(
+          onLongPressStart: (_) => _handleFingerprintScan(),
+          child: Column(
+            children: [
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (_isScanning)
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.0, end: 1.0),
+                      duration: const Duration(milliseconds: 1200),
+                      builder: (context, value, child) => SizedBox(
+                        width: 104, height: 104,
+                        child: CircularProgressIndicator(value: value, color: const Color(0xFF8B5CF6), strokeWidth: 3),
+                      ),
+                    ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    height: 84, width: 84,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _isScanning ? const Color(0xFF8B5CF6).withOpacity(0.15) : Colors.white.withOpacity(0.40),
+                      border: Border.all(color: _isScanning ? const Color(0xFF8B5CF6) : Colors.white.withOpacity(0.50), width: 2),
+                    ),
+                    child: Icon(Icons.fingerprint_rounded, color: _isScanning ? const Color(0xFF8B5CF6) : const Color(0x99805AB8), size: 48),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                "HOLD TO SCAN & TRANSMIT",
+                style: TextStyle(
+                  color: Color(0xFF76539B),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --- PASS SCREEN ---
+  Widget _buildPassScreen() {
+    final nextPlayerName = widget.players[_currentPlayerIndex + 1];
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: LumePrivacyScreen(
+        playerName: nextPlayerName.toUpperCase(),
+        playerIndex: _currentPlayerIndex + 1,
+        playerCount: widget.players.length,
+        palette: null,
+        onReveal: () {
           setState(() {
             _currentPlayerIndex++;
             _waitingForPass = false;
           });
-        }),
-      ],
+        },
+      ),
     );
   }
 
-  // --- 📟 PHASE UI: REVEAL ---
+  // --- REVEAL UI ---
   Widget _buildRevealUI() {
     return Column(
       key: const ValueKey('reveal'),
       children: [
-        const SizedBox(height: 30),
-        const Text("COHERENCE ANALYSIS", style: TextStyle(color: Colors.blueAccent, letterSpacing: 6, fontFamily: 'monospace')),
-        const SizedBox(height: 30),
-        ..._currentRoundAnswers.asMap().entries.map((e) => _buildCreativeGlassCard(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(widget.players[e.key], style: const TextStyle(color: Colors.white38, fontFamily: 'monospace', fontSize: 12)),
-              Text(e.value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 2)),
-            ],
+        _buildHeader("COHERENCE ANALYSIS", "ROUND MATCHES"),
+        const SizedBox(height: 20),
+        Expanded(
+          child: ListView(
+            physics: const BouncingScrollPhysics(),
+            children: _currentRoundAnswers.asMap().entries.map((e) {
+              final pIndex = e.key;
+              final emoji = _getEmojiForIndex(pIndex);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                        ),
+                        shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.players[e.key], style: const TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Text(
+                            e.value, 
+                            style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 16),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
           ),
-        )).toList(),
-        const SizedBox(height: 40),
-        _buildTacticalButton(
+        ),
+        const SizedBox(height: 16),
+        _buildActionBtn(
           _currentRound >= _totalRounds.toInt() ? "FINAL SUMMARY" : "NEXT ROUND", 
           () {
             if (_currentRound >= _totalRounds.toInt()) {
@@ -374,73 +430,155 @@ class _LocalSyncGameScreenState extends State<LocalSyncGameScreen> with TickerPr
             }
           }
         ),
-        const SizedBox(height: 40),
       ],
     );
   }
 
-  // --- 📟 PHASE UI: GAME OVER ---
+  // --- GAME OVER ---
   Widget _buildGameOverUI() {
     var sortedPlayers = widget.players.toList()..sort((a, b) => _totalScores[b]!.compareTo(_totalScores[a]!));
     return Column(
       key: const ValueKey('over'),
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.emoji_events, color: Colors.amber, size: 60),
-        const SizedBox(height: 30),
-        const Text("NEURAL MASTERY", style: TextStyle(color: Colors.blueAccent, letterSpacing: 8, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 30),
-        ...sortedPlayers.map((p) => _buildCreativeGlassCard(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(p, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              Text("${_totalScores[p]} SYNC", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.w900)),
-            ],
+        _buildHeader("NEURAL MASTERY", "FINAL RESULTS"),
+        const SizedBox(height: 24),
+        Expanded(
+          child: ListView(
+            physics: const BouncingScrollPhysics(),
+            children: sortedPlayers.map((p) {
+              final pIndex = widget.players.indexOf(p);
+              final emoji = _getEmojiForIndex(pIndex);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: ShapeDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                            ),
+                            shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                        ),
+                        const SizedBox(width: 14),
+                        Text(
+                          p, 
+                          style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 16),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      "${_totalScores[p]} PTS", 
+                      style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900, fontSize: 16),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
           ),
-        )).toList(),
-        const SizedBox(height: 40),
-        _buildTacticalButton("TERMINATE LINK", () => AppNavigation.goHome(context)),
+        ),
+        const SizedBox(height: 16),
+        _buildActionBtn("TERMINATE LINK", () => AppNavigation.goHome(context)),
       ],
     );
   }
 
   // --- HELPERS ---
-
-  Widget _buildTacticalButton(String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 65, width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: Colors.blueAccent.withOpacity(0.1),
-          border: Border.all(color: Colors.blueAccent.withOpacity(0.5)),
+  Widget _buildHeader(String title, String sub) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            InkWell(
+              onTap: () => Navigator.pop(context),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(0.45),
+                  border: Border.all(color: Colors.white.withOpacity(0.50)),
+                ),
+                child: const Center(
+                  child: Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF2F0C7A), size: 18),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Color(0xFF76539B),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      color: Color(0xFF2F0A68),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      fontFamily: LumeTypography.headingFamily,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        child: Center(child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 2))),
+      ],
+    );
+  }
+
+  Widget _buildActionBtn(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 60,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33FFB800),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: const TextStyle(color: Color(0xFF2B0759), fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 1.0),
+        ),
       ),
     );
   }
-
-  Widget _glowOrb(double size, Color color) {
-    return Container(
-      width: size, height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 40)]),
-    );
-  }
-}
-
-class GridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white.withOpacity(0.5)..strokeWidth = 0.5;
-    for (double i = 0; i < size.width; i += 40) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), paint);
-    }
-    for (double i = 0; i < size.height; i += 40) {
-      canvas.drawLine(Offset(0, i), Offset(size.width, i), paint);
-    }
-  }
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/navigation.dart';
+import '../../core/theme/lume_typography.dart';
+import '../../widgets/game/lume_privacy_screen.dart';
 
 class ChameleonScreen extends StatefulWidget {
   final List<String> players;
@@ -16,15 +18,6 @@ class ChameleonScreen extends StatefulWidget {
 }
 
 class _ChameleonScreenState extends State<ChameleonScreen> {
-  static const Color _base = Color(0xFF04060E);
-  static const Color _surface = Color(0xFF0E1329);
-  static const Color _surfaceAlt = Color(0xFF151C36);
-  static const Color _ink = Colors.white;
-  static const Color _danger = Color(0xFFFF5C7A);
-  static const Color _accent = Color(0xFF3B82F6);
-  static const Color _accentTwo = Color(0xFF22D3EE);
-  static const Color _gold = Color(0xFFFFB84D);
-
   String _gamePhase = 'setup';
   int _currentPlayerIndex = 0;
   bool _isRoleRevealed = false;
@@ -43,6 +36,19 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
 
   Timer? _timer;
   int _timeLeft = 120;
+
+  late FixedExtentScrollController _pickerController;
+  double _currentScrollValue = 0.0;
+  int _pickerSelectedIndex = 0;
+
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
 
   final Map<String, List<String>> _categories = const {
     'Animals': [
@@ -89,12 +95,71 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
   void initState() {
     super.initState();
     _initializeDecoderMatrix();
+    _pickerController = FixedExtentScrollController(initialItem: 0);
+    _pickerController.addListener(() {
+      if (mounted) {
+        setState(() {
+          if (_pickerController.hasClients) {
+            _currentScrollValue = _pickerController.offset / 70.0;
+            _pickerSelectedIndex = _pickerController.selectedItem;
+          }
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _pickerController.dispose();
     super.dispose();
+  }
+
+  Map<String, dynamic> _getCategoryTheme(String category) {
+    switch (category) {
+      case 'Animals':
+        return {
+          'accent': const Color(0xFF10B981),
+          'icon': Icons.pets_rounded,
+          'label': 'Wild Fauna',
+        };
+      case 'Food':
+        return {
+          'accent': const Color(0xFFF59E0B),
+          'icon': Icons.fastfood_rounded,
+          'label': 'Gourmet Feast',
+        };
+      case 'School':
+        return {
+          'accent': const Color(0xFF00CED1),
+          'icon': Icons.school_rounded,
+          'label': 'Academy & Tools',
+        };
+      case 'Colors & Shapes':
+        return {
+          'accent': const Color(0xFFEC4899),
+          'icon': Icons.category_rounded,
+          'label': 'Visual Elements',
+        };
+      case 'Outer Space':
+        return {
+          'accent': const Color(0xFF6366F1),
+          'icon': Icons.rocket_launch_rounded,
+          'label': 'Cosmic Frontiers',
+        };
+      case 'Under the Sea':
+        return {
+          'accent': const Color(0xFF3B82F6),
+          'icon': Icons.water_rounded,
+          'label': 'Abyssal Depths',
+        };
+      default:
+        return {
+          'accent': const Color(0xFF8B5CF6),
+          'icon': Icons.style_rounded,
+          'label': 'Frosted Pack',
+        };
+    }
   }
 
   void _initializeDecoderMatrix() {
@@ -144,39 +209,66 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
     _timer?.cancel();
     _timeLeft = 120;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_timeLeft > 0) {
-        setState(() => _timeLeft--);
-      } else {
-        timer.cancel();
-        HapticFeedback.vibrate();
+      if (mounted) {
+        setState(() {
+          if (_timeLeft > 0) {
+            _timeLeft--;
+          } else {
+            timer.cancel();
+            HapticFeedback.vibrate();
+          }
+        });
       }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+
     return Scaffold(
-      backgroundColor: _base,
-      appBar: AppBar(
-        title: const Text('The Chameleon'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading:
-            _gamePhase == 'setup' || (_gamePhase == 'reveal' && _currentPlayerIndex == 0),
-      ),
       body: Container(
-        decoration: const BoxDecoration(color: _base),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
         child: Stack(
           children: [
-            Positioned(top: -150, left: -80, child: _glowOrb(360, _accent.withOpacity(0.14))),
-            Positioned(bottom: -160, right: -90, child: _glowOrb(420, Colors.purpleAccent.withOpacity(0.1))),
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             SafeArea(
-              top: false,
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
+                  constraints: const BoxConstraints(maxWidth: 680),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isDesktop ? 40.0 : 24.0,
+                      vertical: isDesktop ? 36.0 : 24.0,
+                    ),
                     child: _buildCurrentPhase(),
                   ),
                 ),
@@ -207,425 +299,690 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
       case 'result':
         return _buildResultPhase();
       default:
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
     }
   }
 
   Widget _buildTooFewPlayers() {
-    return _tableCard(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.group_off_rounded, color: _danger, size: 64),
-          const SizedBox(height: 14),
-          const Text(
-            'Need at least 3 players',
-            style: TextStyle(color: _ink, fontSize: 26, fontWeight: FontWeight.w900),
-            textAlign: TextAlign.center,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(28),
+          decoration: BoxDecoration(
+            color: const Color(0x66FFFFFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
           ),
-          const SizedBox(height: 10),
-          const Text(
-            'The Chameleon works best when one player can hide inside a group.',
-            style: TextStyle(color: Colors.white60, height: 1.4),
-            textAlign: TextAlign.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.group_off_rounded, color: Color(0xFFEF4444), size: 64),
+              SizedBox(height: 18),
+              Text(
+                'Need at least 3 players',
+                style: TextStyle(color: Color(0xFF2F0A68), fontSize: 22, fontWeight: FontWeight.w900),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 10),
+              Text(
+                'The Chameleon works best when one player can hide inside a group.',
+                style: TextStyle(color: Color(0xFF76539B), height: 1.4, fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
-          const SizedBox(height: 22),
-          _paperButton('Return Home', () => AppNavigation.goHome(context)),
-        ],
-      ),
+        ),
+        const SizedBox(height: 32),
+        _paperButton('Return Home', () => AppNavigation.goHome(context)),
+      ],
     );
   }
 
   Widget _buildSetupPhase() {
+    final categoriesList = _categories.keys.toList();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle('Choose a Topic Card', 'Pick a deck, roll the dice, and pass the device around.'),
-        const SizedBox(height: 14),
+        _buildHeader("CHAMELEON", "CHOOSE A TOPIC CARD"),
+        const SizedBox(height: 24),
         Expanded(
-          child: GridView.builder(
-            physics: const BouncingScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 240,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
-              childAspectRatio: 0.86,
-            ),
-            itemCount: _categories.length,
-            itemBuilder: (context, index) {
-              final category = _categories.keys.elementAt(index);
-              return _categoryCard(category);
-            },
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Center highlight band
+              Center(
+                child: Container(
+                  height: 70,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.24),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white.withOpacity(0.40), width: 1.5),
+                  ),
+                ),
+              ),
+              // Vertical list wheel scroll view
+              ListWheelScrollView.useDelegate(
+                controller: _pickerController,
+                itemExtent: 70,
+                perspective: 0.003,
+                diameterRatio: 1.2,
+                physics: const FixedExtentScrollPhysics(),
+                onSelectedItemChanged: (index) {
+                  setState(() {
+                    _pickerSelectedIndex = index;
+                  });
+                  HapticFeedback.selectionClick();
+                },
+                childDelegate: ListWheelChildBuilderDelegate(
+                  builder: (context, index) {
+                    if (index < 0 || index >= categoriesList.length) return null;
+                    return _buildPickerItem(index, categoriesList[index]);
+                  },
+                  childCount: categoriesList.length,
+                ),
+              ),
+              // Fade masks at top and bottom
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 50,
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0xFFF1E3FF).withOpacity(0.9),
+                          const Color(0xFFF1E3FF).withOpacity(0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 50,
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          const Color(0xFF9B63E8).withOpacity(0.9),
+                          const Color(0xFF9B63E8).withOpacity(0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
+        ),
+        const SizedBox(height: 24),
+        _paperButton(
+          'Select Topic',
+          () {
+            final cat = categoriesList[_pickerSelectedIndex];
+            _setupGame(cat);
+          },
         ),
       ],
     );
   }
 
-  Widget _categoryCard(String category) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () {
-        HapticFeedback.mediumImpact();
-        _setupGame(category);
-      },
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: _surface.withOpacity(0.82),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _accent.withOpacity(0.35), width: 1.4),
-          boxShadow: [BoxShadow(color: _accent.withOpacity(0.08), blurRadius: 28, offset: const Offset(0, 12))],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [_accent.withOpacity(0.9), _accentTwo.withOpacity(0.65)]),
-                borderRadius: BorderRadius.circular(12),
+  Widget _buildPickerItem(int index, String categoryName) {
+    double diff = (index - _currentScrollValue).abs();
+    
+    double scale = 1.0;
+    double opacity = 1.0;
+    
+    if (diff <= 1.0) {
+      scale = 1.0 - diff * 0.14; // 1.0 -> 0.86
+      opacity = 1.0 - diff * 0.45; // 1.0 -> 0.55
+    } else if (diff <= 2.0) {
+      double t = diff - 1.0;
+      scale = 0.86 - t * 0.14; // 0.86 -> 0.72
+      opacity = 0.55 - t * 0.30; // 0.55 -> 0.25
+    } else {
+      double t = (diff - 2.0).clamp(0.0, 1.0);
+      scale = 0.72;
+      opacity = 0.25 - t * 0.25; // 0.25 -> 0.00
+    }
+    
+    final theme = _getCategoryTheme(categoryName);
+    final isSelected = index == _pickerSelectedIndex;
+    
+    return Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: Transform.scale(
+        scale: scale.clamp(0.0, 1.0),
+        child: Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                theme['icon'] as IconData,
+                color: isSelected ? const Color(0xFF2F0A68) : const Color(0xFF76539B),
+                size: isSelected ? 30 : 22,
               ),
-              child: Text(
-                category.toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.white,
+              const SizedBox(width: 12),
+              Text(
+                categoryName.toUpperCase(),
+                style: TextStyle(
+                  fontSize: isSelected ? 26 : 18,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 1.2,
-                  fontSize: 12,
+                  color: isSelected ? const Color(0xFF2F0A68) : const Color(0xFF76539B),
+                  letterSpacing: 1.0,
                 ),
-                textAlign: TextAlign.center,
               ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: _miniWordGrid(_categories[category]!),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'DRAW THIS CARD',
-              style: TextStyle(color: _accentTwo, fontWeight: FontWeight.w900, fontSize: 11),
-              textAlign: TextAlign.center,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildRevealPhase() {
-    final currentPlayer = widget.players[_currentPlayerIndex];
-    final isChameleon = currentPlayer == _chameleonPlayer;
+    String currentPlayer = widget.players[_currentPlayerIndex];
+    bool isChameleon = currentPlayer == _chameleonPlayer;
+
+    if (!_isRoleRevealed) {
+      return LumePrivacyScreen(
+        playerName: currentPlayer,
+        playerIndex: _currentPlayerIndex,
+        playerCount: widget.players.length,
+        palette: null,
+        onReveal: () {
+          HapticFeedback.mediumImpact();
+          setState(() => _isRoleRevealed = true);
+        },
+      );
+    }
+
+    final theme = _getCategoryTheme(_selectedCategory!);
+    final accentColor = theme['accent'] as Color;
+    final cardIcon = theme['icon'] as IconData;
+    final categoryLabel = theme['label'] as String;
+
     final coord = _decoderMatrix[_targetRow][_targetCol];
+    final colLabel = coord[0];
+    final rowLabel = coord[1];
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionTitle('Pass The Device', 'Only $currentPlayer should look at this card.'),
-          const SizedBox(height: 18),
-          if (!_isRoleRevealed)
-            _tableCard(
-              child: Column(
-                children: [
-                  const Icon(Icons.style_rounded, color: _accentTwo, size: 70),
-                  const SizedBox(height: 16),
-                  Text(
-                    currentPlayer.toUpperCase(),
-                    style: const TextStyle(color: _ink, fontSize: 34, fontWeight: FontWeight.w900),
-                    textAlign: TextAlign.center,
+    return Center(
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '$currentPlayer, your identity',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: LumeTypography.bodyFamily,
+                    color: Color(0xFF76539B),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Tap when this player is holding the device.',
-                    style: TextStyle(color: Colors.white60),
-                    textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 18),
+                
+                // Custom Chameleon Reveal Card
+                Container(
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(
+                    color: const Color(0xEEF7EEFF),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: accentColor.withOpacity(0.5), width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accentColor.withOpacity(0.15),
+                        blurRadius: 20,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  _paperButton('View My Card', () {
-                    HapticFeedback.heavyImpact();
-                    setState(() => _isRoleRevealed = true);
-                  }),
-                ],
-              ),
-            )
-          else
-            _roleCard(currentPlayer, isChameleon, coord),
-        ],
-      ),
-    );
-  }
-
-  Widget _roleCard(String currentPlayer, bool isChameleon, String coord) {
-    return _tableCard(
-      accent: isChameleon ? _danger : _accentTwo,
-      child: Column(
-        children: [
-          Text(
-            isChameleon ? 'YOU ARE THE CHAMELEON' : 'CODE CARD',
-            style: TextStyle(
-              color: isChameleon ? _danger : _accentTwo,
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.2,
+                  child: Column(
+                    children: [
+                      // Category Tag
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(cardIcon, color: accentColor, size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            "${_selectedCategory!.toUpperCase()} · $categoryLabel",
+                            style: TextStyle(
+                              color: accentColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 32, color: Color(0x22805AB8)),
+                      
+                      if (isChameleon) ...[
+                        const Icon(Icons.psychology_rounded, size: 64, color: Color(0xFFEF4444)),
+                        const SizedBox(height: 16),
+                        const Text(
+                          "YOU ARE THE CHAMELEON",
+                          style: TextStyle(
+                            color: Color(0xFFEF4444),
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          "You do not know the secret word. Blend in and guess the secret word.",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF76539B),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          "Position: Unknown",
+                          style: TextStyle(
+                            color: Color(0xFF76539B),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ] else ...[
+                        const Icon(Icons.fingerprint_rounded, size: 64, color: Color(0xFF10B981)),
+                        const SizedBox(height: 16),
+                        const Text(
+                          "YOUR SECRET WORD",
+                          style: TextStyle(
+                            color: Color(0xFF10B981),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _secretWord,
+                          style: const TextStyle(
+                            color: Color(0xFF2F0A68),
+                            fontSize: 36,
+                            fontWeight: FontWeight.w900,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0x1F805AB8)),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                "Position: $coord",
+                                style: const TextStyle(
+                                  color: Color(0xFF2F0A68),
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                "Row: $rowLabel, Column: $colLabel",
+                                style: const TextStyle(
+                                  color: Color(0xFF76539B),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          "Give a clue without being too obvious to the Chameleon.",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF76539B),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                
+                const SizedBox(height: 18),
+                Text(
+                  'Player ${_currentPlayerIndex + 1} of ${widget.players.length}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: LumeTypography.bodyFamily,
+                    color: Color(0xFF76539B),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                
+                // Done button
+                _paperButton(
+                  "I'm ready",
+                  () {
+                    setState(() {
+                      _isRoleRevealed = false;
+                      if (_currentPlayerIndex < widget.players.length - 1) {
+                        _currentPlayerIndex++;
+                      } else {
+                        _gamePhase = 'discuss';
+                        _startTimer();
+                      }
+                    });
+                  },
+                ),
+              ],
             ),
-            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
-          if (isChameleon) ...[
-            const Icon(Icons.visibility_off_rounded, color: _danger, size: 76),
-            const SizedBox(height: 16),
-            const Text(
-              'You do not know the secret word. Listen carefully, give one clue, and blend in.',
-              style: TextStyle(color: Colors.white70, height: 1.45, fontSize: 16),
-              textAlign: TextAlign.center,
-            ),
-          ] else ...[
-            _diceTray(),
-            const SizedBox(height: 14),
-            _decoderCard(coord),
-            const SizedBox(height: 16),
-            const Text('Secret Word', style: TextStyle(color: Colors.white38, fontWeight: FontWeight.bold)),
-            Text(
-              _secretWord,
-              style: const TextStyle(color: _ink, fontSize: 34, fontWeight: FontWeight.w900),
-              textAlign: TextAlign.center,
-            ),
-          ],
-          const SizedBox(height: 24),
-          _paperButton('Hide Card And Pass', () {
-            HapticFeedback.mediumImpact();
-            setState(() {
-              _isRoleRevealed = false;
-              if (_currentPlayerIndex < widget.players.length - 1) {
-                _currentPlayerIndex++;
-              } else {
-                _gamePhase = 'discuss';
-                _startTimer();
-              }
-            });
-          }),
-        ],
+        ),
       ),
     );
   }
 
   Widget _buildDiscussPhase() {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionTitle('One-Word Clues', 'Go around the table. Everyone says one clue.'),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(child: _diceTray()),
-              const SizedBox(width: 12),
-              _timerBadge(),
-            ],
+    return Column(
+      children: [
+        _buildHeader("ONE-WORD CLUES", "DISCUSS TOPIC"),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(child: _diceTray()),
+            const SizedBox(width: 12),
+            _timerBadge(),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: _topicCard(interactive: false),
           ),
-          const SizedBox(height: 14),
-          _topicCard(interactive: false),
-          const SizedBox(height: 14),
-          _paperButton('Accuse The Chameleon', () {
-            _timer?.cancel();
-            HapticFeedback.mediumImpact();
-            setState(() => _gamePhase = 'vote');
-          }),
-          const SizedBox(height: 10),
-          _outlineButton('I Am The Chameleon - Reveal And Guess', () {
-            _timer?.cancel();
-            HapticFeedback.heavyImpact();
-            setState(() {
-              _isChameleonCaught = true;
-              _gamePhase = 'guess';
-            });
-          }),
-        ],
-      ),
+        ),
+        const SizedBox(height: 16),
+        _paperButton('Accuse The Chameleon', () {
+          _timer?.cancel();
+          HapticFeedback.mediumImpact();
+          setState(() => _gamePhase = 'vote');
+        }),
+        const SizedBox(height: 10),
+        _outlineButton('I Am The Chameleon - Reveal & Guess', () {
+          _timer?.cancel();
+          HapticFeedback.heavyImpact();
+          setState(() {
+            _isChameleonCaught = true;
+            _gamePhase = 'guess';
+          });
+        }),
+      ],
     );
   }
 
   Widget _buildVotePhase() {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionTitle('Vote Token', 'Choose who the group is accusing.'),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: widget.players.map((player) {
+    return Column(
+      children: [
+        _buildHeader("VOTE TOKEN", "CHOOSE ACCUSED PLAYER"),
+        const SizedBox(height: 24),
+        Expanded(
+          child: GridView.builder(
+            physics: const BouncingScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 1.15,
+            ),
+            itemCount: widget.players.length,
+            itemBuilder: (context, index) {
+              final player = widget.players[index];
               final selected = _votedPlayer == player;
-              return ChoiceChip(
-                selected: selected,
-                label: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  child: Text(player),
+              final emoji = _getEmojiForIndex(index);
+
+              return GestureDetector(
+                onTap: () => setState(() => _votedPlayer = player),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: selected ? const Color(0x338B5CF6) : const Color(0x66FFFFFF),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: selected ? const Color(0xFF8B5CF6) : const Color(0x66FFFFFF),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                          ),
+                          shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        child: Text(emoji, style: const TextStyle(fontSize: 20)),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        player.toUpperCase(),
+                        style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 13),
+                      ),
+                    ],
+                  ),
                 ),
-                selectedColor: _accent,
-                backgroundColor: _surfaceAlt,
-                labelStyle: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                ),
-                side: BorderSide(color: selected ? _accentTwo : Colors.white24, width: 1.5),
-                onSelected: (_) => setState(() => _votedPlayer = player),
               );
-            }).toList(),
+            },
           ),
-          const SizedBox(height: 22),
-          _paperButton(
-            'Lock Accusation',
-            _votedPlayer == null
-                ? null
-                : () {
-                    HapticFeedback.heavyImpact();
-                    _isChameleonCaught = _votedPlayer == _chameleonPlayer;
-                    setState(() {
-                      if (_isChameleonCaught) {
-                        _gamePhase = 'guess';
-                      } else {
-                        _chameleonGuessedRight = false;
-                        _gamePhase = 'result';
-                      }
-                    });
-                  },
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 16),
+        _paperButton(
+          'Lock Accusation',
+          _votedPlayer == null
+              ? null
+              : () {
+                  HapticFeedback.heavyImpact();
+                  _isChameleonCaught = _votedPlayer == _chameleonPlayer;
+                  setState(() {
+                    if (_isChameleonCaught) {
+                      _gamePhase = 'guess';
+                    } else {
+                      _chameleonGuessedRight = false;
+                      _gamePhase = 'result';
+                    }
+                  });
+                },
+        ),
+      ],
     );
   }
 
   Widget _buildGuessPhase() {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionTitle('Final Guess', 'The Chameleon can still win by naming the secret word.'),
-          const SizedBox(height: 14),
-          _topicCard(
-            interactive: true,
-            onTap: (word) => setState(() => _chameleonGuessWord = word),
+    return Column(
+      children: [
+        _buildHeader("FINAL GUESS", "CHAMELEON ESCAPE TRIAL"),
+        const SizedBox(height: 16),
+        Expanded(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: _topicCard(
+              interactive: true,
+              onTap: (word) => setState(() => _chameleonGuessWord = word),
+            ),
           ),
-          const SizedBox(height: 14),
-          _paperButton(
-            'Submit Final Guess',
-            _chameleonGuessWord == null
-                ? null
-                : () {
-                    HapticFeedback.heavyImpact();
-                    _chameleonGuessedRight = _chameleonGuessWord == _secretWord;
-                    setState(() => _gamePhase = 'result');
-                  },
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 16),
+        _paperButton(
+          'Submit Final Guess',
+          _chameleonGuessWord == null
+              ? null
+              : () {
+                  HapticFeedback.heavyImpact();
+                  _chameleonGuessedRight = _chameleonGuessWord == _secretWord;
+                  setState(() => _gamePhase = 'result');
+                },
+        ),
+      ],
     );
   }
 
   Widget _buildResultPhase() {
     final chameleonWins = !_isChameleonCaught || _chameleonGuessedRight;
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _tableCard(
-            accent: chameleonWins ? _danger : _accentTwo,
-            child: Column(
-              children: [
-                Icon(
-                  chameleonWins ? Icons.visibility_off_rounded : Icons.task_alt_rounded,
-                  color: chameleonWins ? _danger : _accentTwo,
-                  size: 76,
+    return Column(
+      children: [
+        _buildHeader("MISSION OVER", "SESSION RESULTS"),
+        const SizedBox(height: 24),
+        Expanded(
+          child: ListView(
+            physics: const BouncingScrollPhysics(),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  chameleonWins ? 'Chameleon Wins' : 'Players Win',
-                  style: TextStyle(
-                    color: chameleonWins ? _danger : _accentTwo,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                  ),
-                  textAlign: TextAlign.center,
+                child: Column(
+                  children: [
+                    Icon(
+                      chameleonWins ? Icons.visibility_off_rounded : Icons.task_alt_rounded,
+                      color: chameleonWins ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                      size: 64,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      chameleonWins ? 'Chameleon Wins' : 'Players Win',
+                      style: TextStyle(
+                        color: chameleonWins ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    _resultLine('Chameleon', _chameleonPlayer),
+                    _resultLine('Secret Word', _secretWord),
+                    if (_chameleonGuessWord != null)
+                      _resultLine('Final Guess', _chameleonGuessWord!),
+                    const SizedBox(height: 16),
+                    Text(
+                      chameleonWins
+                          ? (_isChameleonCaught
+                              ? 'They were caught, but guessed the word correctly.'
+                              : 'The group accused the wrong player.')
+                          : 'The group found the Chameleon and protected the secret word.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFF76539B), fontSize: 13, height: 1.4, fontWeight: FontWeight.w700),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _resultLine('Chameleon', _chameleonPlayer),
-                _resultLine('Secret Word', _secretWord),
-                if (_chameleonGuessWord != null)
-                  _resultLine('Final Guess', _chameleonGuessWord!),
-                const SizedBox(height: 12),
-                Text(
-                  chameleonWins
-                      ? (_isChameleonCaught
-                          ? 'They were caught, but guessed the word correctly.'
-                          : 'The group accused the wrong player.')
-                      : 'The group found the Chameleon and protected the secret word.',
-                  style: TextStyle(color: Colors.white70, height: 1.4),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          _paperButton('Play Again', () {
-            HapticFeedback.mediumImpact();
-            setState(() {
-              _gamePhase = 'setup';
-              _selectedCategory = null;
-            });
-          }),
-          const SizedBox(height: 10),
-          _outlineButton('Return Home', () => AppNavigation.goHome(context)),
-        ],
-      ),
+        ),
+        const SizedBox(height: 16),
+        _paperButton('Play Again', () {
+          HapticFeedback.mediumImpact();
+          setState(() {
+            _gamePhase = 'setup';
+            _selectedCategory = null;
+          });
+        }),
+        const SizedBox(height: 10),
+        _outlineButton('Return Home', () => AppNavigation.goHome(context)),
+      ],
     );
   }
 
   Widget _topicCard({required bool interactive, ValueChanged<String>? onTap}) {
     final words = _categories[_selectedCategory!]!;
+    final theme = _getCategoryTheme(_selectedCategory!);
+    final accentColor = theme['accent'] as Color;
+    final cardIcon = theme['icon'] as IconData;
+    final categoryLabel = theme['label'] as String;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _surface.withOpacity(0.88),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _accent.withOpacity(0.38), width: 1.5),
+        color: const Color(0xEEF7EEFF),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: accentColor.withOpacity(0.5), width: 2),
         boxShadow: [
-          BoxShadow(color: _accent.withOpacity(0.12), blurRadius: 30, offset: const Offset(0, 12)),
+          BoxShadow(
+            color: accentColor.withOpacity(0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
         ],
       ),
       child: Column(
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [_accent.withOpacity(0.9), _accentTwo.withOpacity(0.65)]),
-              borderRadius: BorderRadius.circular(10),
+              gradient: LinearGradient(
+                colors: [accentColor, accentColor.withOpacity(0.75)],
+              ),
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Text(
-              _selectedCategory!.toUpperCase(),
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 2),
-              textAlign: TextAlign.center,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(cardIcon, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  "${_selectedCategory!.toUpperCase()} · $categoryLabel",
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 4,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.18,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              childAspectRatio: 1.15,
             ),
             itemCount: 16,
             itemBuilder: (context, index) {
@@ -639,26 +996,26 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
                 borderRadius: BorderRadius.circular(9),
                 onTap: interactive ? () => onTap?.call(word) : null,
                 child: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: selected ? _accent.withOpacity(0.22) : _surfaceAlt.withOpacity(0.86),
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: selected ? _accentTwo : Colors.white.withOpacity(0.1), width: 1.4),
+                    color: selected ? accentColor.withOpacity(0.20) : const Color(0xFFFFFFFF),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: selected ? accentColor : const Color(0x33805AB8), width: 1.0),
                   ),
                   child: Stack(
                     children: [
                       Text(
                         coord,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.28),
-                          fontSize: 10,
+                          color: const Color(0xFF76539B).withOpacity(0.50),
+                          fontSize: 9,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                       Center(
                         child: Text(
                           word,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12),
+                          style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 11),
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -675,69 +1032,39 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
     );
   }
 
-  Widget _decoderCard(String targetCoord) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: _surfaceAlt.withOpacity(0.82),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _accent.withOpacity(0.28), width: 1.4),
-      ),
-      child: Column(
-        children: [
-          const Text(
-            'CODE GRID',
-            style: TextStyle(color: _accentTwo, fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1),
-          ),
-          const SizedBox(height: 8),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              mainAxisSpacing: 4,
-              crossAxisSpacing: 4,
-              childAspectRatio: 1.35,
-            ),
-            itemCount: 16,
-            itemBuilder: (context, index) {
-              final row = index ~/ 4;
-              final col = index % 4;
-              final coord = _decoderMatrix[row][col];
-              final selected = coord == targetCoord;
-              return Container(
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? _accent.withOpacity(0.4) : _surface,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: selected ? _accentTwo : Colors.white.withOpacity(0.1)),
-                ),
-                child: Text(
-                  coord,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _diceTray() {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _accent.withOpacity(0.24)),
+        color: const Color(0x66FFFFFF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _die(_diceA, _accentTwo),
+          _die(_diceA, const Color(0xFF8B5CF6)),
           const SizedBox(width: 12),
-          _die(_diceB, _accent),
+          _die(_diceB, const Color(0xFF6D28D9)),
+          const SizedBox(width: 16),
+          InkWell(
+            onTap: _showDiceHelpDialog,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.5),
+                border: Border.all(color: const Color(0x33805AB8)),
+              ),
+              child: const Icon(
+                Icons.help_outline_rounded,
+                color: Color(0xFF2F0A68),
+                size: 18,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -745,19 +1072,85 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
 
   Widget _die(int value, Color color) {
     return Container(
-      width: 48,
-      height: 48,
+      width: 44,
+      height: 44,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: _surfaceAlt,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color, width: 4),
-        boxShadow: [BoxShadow(color: color.withOpacity(0.18), blurRadius: 18, offset: const Offset(0, 5))],
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(
+          colors: [color.withOpacity(0.85), color],
+        ),
+        shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shadows: const [BoxShadow(color: Color(0x0F2F0C7A), blurRadius: 10, offset: Offset(0, 4))],
       ),
       child: Text(
         '$value',
-        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900),
+        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
       ),
+    );
+  }
+
+  void _showDiceHelpDialog() {
+    showDialog(
+      context: context,
+      builder: (context) {
+        final coord = _decoderMatrix[_targetRow][_targetCol];
+        final colLabel = coord[0];
+        final rowLabel = coord[1];
+        
+        return AlertDialog(
+          backgroundColor: const Color(0xEEF7EEFF),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Row(
+            children: const [
+              Icon(Icons.casino_rounded, color: Color(0xFF8B5CF6)),
+              SizedBox(width: 10),
+              Text(
+                "Dice Coordinate System",
+                style: TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 18),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "In Chameleon, the dice determine which grid cell contains the secret word.",
+                style: TextStyle(color: Color(0xFF76539B), fontSize: 14, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "• Die 1 rolled: $_diceA\n• Die 2 rolled: $_diceB",
+                style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                "These rolls point to a cell in the 4x4 coordinate decoder table:",
+                style: TextStyle(color: Color(0xFF76539B), fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "• Coordinate: $coord (Row $rowLabel, Column $colLabel)",
+                style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900, fontSize: 15),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                "• Secret Word: $_secretWord",
+                style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.w900, fontSize: 15),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                "Got it",
+                style: TextStyle(color: Color(0xFF6D28D9), fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -766,117 +1159,138 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
         ? 'TIME'
         : '${_timeLeft ~/ 60}:${(_timeLeft % 60).toString().padLeft(2, '0')}';
     return Container(
-      width: 92,
-      padding: const EdgeInsets.symmetric(vertical: 15),
+      width: 90,
+      padding: const EdgeInsets.symmetric(vertical: 18),
       decoration: BoxDecoration(
-        color: _timeLeft == 0 ? _danger.withOpacity(0.18) : _surfaceAlt.withOpacity(0.9),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _timeLeft == 0 ? _danger : _accent.withOpacity(0.35), width: 1.5),
+        color: _timeLeft == 0 ? const Color(0xFFEF4444).withOpacity(0.12) : const Color(0x66FFFFFF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _timeLeft == 0 ? const Color(0xFFEF4444) : const Color(0x66FFFFFF), width: 1.2),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: _timeLeft == 0 ? _danger : Colors.white,
+          color: _timeLeft == 0 ? const Color(0xFFEF4444) : const Color(0xFF2F0A68),
           fontWeight: FontWeight.w900,
-          fontSize: 18,
+          fontSize: 16,
         ),
         textAlign: TextAlign.center,
       ),
     );
   }
 
-  Widget _miniWordGrid(List<String> words) {
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 3,
-        crossAxisSpacing: 3,
-        childAspectRatio: 1,
-      ),
-      itemCount: 16,
-      itemBuilder: (context, index) => Container(
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: _surfaceAlt.withOpacity(0.8),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(
-          words[index],
-          style: const TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-  }
-
-  Widget _tableCard({required Widget child, Color accent = _gold}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: _surface.withOpacity(0.68),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accent.withOpacity(0.45), width: 1.5),
-        boxShadow: [
-          BoxShadow(color: accent.withOpacity(0.12), blurRadius: 28, offset: const Offset(0, 14)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionTitle(String title, String subtitle) {
+  Widget _buildHeader(String title, String sub) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title.toUpperCase(),
-          style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          subtitle,
-          style: TextStyle(color: Colors.white.withOpacity(0.7), height: 1.35),
+        Row(
+          children: [
+            InkWell(
+              onTap: () => Navigator.pop(context),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(0.45),
+                  border: Border.all(color: Colors.white.withOpacity(0.50)),
+                ),
+                child: const Center(
+                  child: Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF2F0C7A), size: 18),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Color(0xFF76539B),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      color: Color(0xFF2F0A68),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      fontFamily: LumeTypography.headingFamily,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _paperButton(String label, VoidCallback? onTap) {
-    return ElevatedButton(
-      onPressed: onTap,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: _accent,
-        disabledBackgroundColor: Colors.black26,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(double.infinity, 56),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        elevation: 8,
-        shadowColor: _accent.withOpacity(0.4),
+  static Widget _paperButton(String label, VoidCallback? onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 56,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: onTap == null
+              ? null
+              : const LinearGradient(
+                  colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+          color: onTap == null ? const Color(0x33805AB8) : null,
+          boxShadow: onTap == null
+              ? null
+              : const [
+                  BoxShadow(
+                    color: Color(0x33FFB800),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            color: onTap == null ? const Color(0xFF76539B) : const Color(0xFF2B0759), 
+            fontWeight: FontWeight.w900, 
+            fontSize: 15,
+          ),
+        ),
       ),
-      child: Text(label.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w900)),
     );
   }
 
   Widget _outlineButton(String label, VoidCallback onTap) {
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        minimumSize: const Size(double.infinity, 54),
-        side: BorderSide(color: Colors.white.withOpacity(0.45), width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 54,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: Colors.white.withOpacity(0.40),
+          border: Border.all(color: Colors.white.withOpacity(0.50)),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label.toUpperCase(),
+          style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 14),
+        ),
       ),
-      child: Text(label.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w900)),
     );
   }
 
@@ -886,29 +1300,17 @@ class _ChameleonScreenState extends State<ChameleonScreen> {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(color: Colors.white38, fontWeight: FontWeight.bold)),
+            child: Text(label, style: const TextStyle(color: Color(0xFF76539B), fontWeight: FontWeight.w800)),
           ),
           const SizedBox(width: 12),
           Flexible(
             child: Text(
               value,
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+              style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 18, fontWeight: FontWeight.w900),
               textAlign: TextAlign.right,
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _glowOrb(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        boxShadow: [BoxShadow(color: color, blurRadius: 140, spreadRadius: 42)],
       ),
     );
   }

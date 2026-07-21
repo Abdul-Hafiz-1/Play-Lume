@@ -1,11 +1,14 @@
+import 'dart:ui';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'dart:ui';
-import '../../services/firebase_service.dart' hide snackbarKey;
+
+import '../../core/navigation.dart';
+import '../../core/theme/lume_typography.dart';
 import '../../main.dart';
 import '../../models/game_model.dart';
-import '../../core/navigation.dart';
+import '../../services/firebase_service.dart' hide snackbarKey;
 
 class WaitingLobbyScreen extends StatefulWidget {
   final String roomCode;
@@ -25,84 +28,103 @@ class WaitingLobbyScreen extends StatefulWidget {
 
 class _WaitingLobbyScreenState extends State<WaitingLobbyScreen> {
   bool _hasExited = false;
+  bool _isStarting = false;
+  static int _selectedRounds = 5;
 
-  
-  bool _isStarting = false; // Add this at the top with your rounds variable
-  static int _selectedRounds = 5; // Default value
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
 
-  // --- 1. THE AUTO-NAVIGATOR ---
-  void _handleNavigation(Map<String, dynamic> data) {
-  // 1. HARD STOP: Check the gatekeeper immediately
-  if (_hasExited || !mounted) return;
-
-  final String status = data['status'] ?? 'waiting';
-  final String gamePhase = data['gamePhase'] ?? '';
-  final List<dynamic> players = data['players'] ?? [];
-
-  // Check if I was kicked
-  bool iAmStillInRoom = players.any((p) => p['userId'] == firebaseService.userId);
-
-  if (!iAmStillInRoom) {
-    _hasExited = true; // Lock navigation
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        AppNavigation.goHome(context);
-        snackbarKey.currentState?.showSnackBar(
-          const SnackBar(content: Text("You were removed from the room.")),
-        );
-      }
-    });
-    return;
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
   }
 
-  // 2. CHECK STATUS: Only move if status is 'playing' AND we have a phase
-  if (status == 'playing' && gamePhase.isNotEmpty) {
-    
-    // 🚨 THE FIX: Double-lock before the async gap
-    _hasExited = true; 
-    
-    print("NAVIGATOR: Redirecting to game... Rounds logic should be locked now.");
+  void _handleNavigation(Map<String, dynamic> data) {
+    if (_hasExited || !mounted) return;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        // Ensure we are using the correct route path
+    final status = data['status'] ?? 'waiting';
+    final gamePhase = data['gamePhase'] ?? '';
+    final players = data['players'] as List<dynamic>? ?? [];
+    final iAmStillInRoom = players.any((p) => p['userId'] == firebaseService.userId);
+
+    if (!iAmStillInRoom) {
+      _hasExited = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AppNavigation.goHome(context);
+        snackbarKey.currentState?.showSnackBar(
+          const SnackBar(content: Text('You were removed from the room.')),
+        );
+      });
+      return;
+    }
+
+    if (status == 'playing' && gamePhase.isNotEmpty) {
+      _hasExited = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         Navigator.pushNamedAndRemoveUntil(
           context,
           '/play/${widget.gameId}',
           (route) => route.settings.name == '/home',
           arguments: {'roomCode': widget.roomCode, 'gameId': widget.gameId},
         );
-      }
-    });
+      });
+    }
   }
-}
 
-  // --- 2. THE KICK DIALOG ---
   void _showKickConfirmation(String targetUserId, String nickname) {
     showDialog(
       context: context,
       builder: (context) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
         child: AlertDialog(
-          backgroundColor: const Color(0xFF0E1329),
+          backgroundColor: const Color(0xFFF1E3FF),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: Text("KICK $nickname?", 
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          content: const Text("They will be disconnected from the neural link.", 
-            style: TextStyle(color: Colors.white60)),
+          title: Text(
+            'Remove $nickname?',
+            style: const TextStyle(
+              color: Color(0xFF2F0A68),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          content: const Text(
+            'They will leave this waiting room and return home.',
+            style: TextStyle(
+              color: Color(0xFF76539B),
+              fontWeight: FontWeight.w600,
+              height: 1.45,
+            ),
+          ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context), 
-              child: const Text("CANCEL")
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                'CANCEL',
+                style: TextStyle(
+                  color: Color(0xFF76539B),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
               onPressed: () {
                 Navigator.pop(context);
                 firebaseService.kickPlayer(widget.roomCode, targetUserId);
                 HapticFeedback.vibrate();
               },
-              child: const Text("KICK PLAYER"),
+              child: const Text(
+                'REMOVE',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
@@ -112,74 +134,393 @@ class _WaitingLobbyScreenState extends State<WaitingLobbyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    double screenWidth = MediaQuery.of(context).size.width;
-  int crossAxisCount = (screenWidth / 160).floor().clamp(2, 6);
+    final game = _currentGame;
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      body: Stack(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            // Glowing backdrop blobs
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: -100,
+              right: -100,
+              child: Container(
+                width: 500,
+                height: 500,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFF6F32E2).withOpacity(0.25),
+                      const Color(0xFF6F32E2).withOpacity(0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: StreamBuilder<DocumentSnapshot>(
+                stream: firebaseService.getRoomStream(widget.roomCode.trim()),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        'Error: ${snapshot.error}',
+                        style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.bold),
+                      ),
+                    );
+                  }
+
+                  if (!snapshot.hasData || !snapshot.data!.exists) {
+                    return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
+                  }
+
+                  final data = snapshot.data!.data() as Map<String, dynamic>;
+                  _handleNavigation(data);
+
+                  final players = data['players'] as List<dynamic>? ?? [];
+
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 820),
+                      child: ListView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          isDesktop ? 40.0 : 24.0,
+                          isDesktop ? 36.0 : 24.0,
+                          isDesktop ? 40.0 : 24.0,
+                          120.0,
+                        ),
+                        children: [
+                          _buildHeader(game),
+                          const SizedBox(height: 24),
+                          _buildRoomCodeDisplay(),
+                          const SizedBox(height: 20),
+                          _buildRoundPicker(),
+                          const SizedBox(height: 24),
+                          _buildPlayersJoinedCard(players),
+                          const SizedBox(height: 24),
+                          _buildActionArea(players.length),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Game? get _currentGame {
+    if (!games.any((g) => g.id == widget.gameId)) return null;
+    return games.firstWhere((g) => g.id == widget.gameId);
+  }
+
+  Widget _buildHeader(Game? game) {
+    return Row(
+      children: [
+        _buildBackButton(
+          onTap: () => Navigator.pop(context),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                game?.name ?? widget.gameId.replaceAll('_', ' '),
+                style: const TextStyle(
+                  color: Color(0xFF2F0A68),
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: LumeTypography.headingFamily,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                widget.isHost ? 'Host waiting room' : 'Player waiting room',
+                style: const TextStyle(
+                  color: Color(0xFF76539B),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: LumeTypography.bodyFamily,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _buildInfoButton(game),
+      ],
+    );
+  }
+
+  Widget _buildInfoButton(Game? game) {
+    return InkWell(
+      onTap: () {
+        if (game != null) _showInfoBottomSheet(context, game);
+      },
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withOpacity(0.45),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.50),
+            width: 1.0,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F2F0C7A),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Icon(
+            Icons.info_outline_rounded,
+            color: Color(0xFF2F0C7A),
+            size: 20,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackButton({required VoidCallback onTap, IconData icon = Icons.arrow_back_ios_new_rounded}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withOpacity(0.45),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.50),
+            width: 1.0,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F2F0C7A),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Icon(
+            icon,
+            color: const Color(0xFF2F0C7A),
+            size: 18,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoomCodeDisplay() {
+    final codeDigits = widget.roomCode.split('');
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: const Color(0x66FFFFFF),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: const Color(0x66FFFFFF),
+          width: 1.2,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F2F0C7A),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Ambient Glows
-          Positioned(top: -100, left: -50, child: _glowOrb(300, Colors.blue.withOpacity(0.15))),
-          Positioned(bottom: -100, right: -50, child: _glowOrb(300, Colors.purple.withOpacity(0.1))),
-
-          SafeArea(
-            child: StreamBuilder<DocumentSnapshot>(
-              stream: firebaseService.getRoomStream(widget.roomCode.trim()),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) return Center(child: Text("Error: ${snapshot.error}", style: const TextStyle(color: Colors.white)));
-                
-                if (!snapshot.hasData || !snapshot.data!.exists) {
-                  return const Center(child: CircularProgressIndicator(color: Colors.blue));
-                }
-
-                final data = snapshot.data!.data() as Map<String, dynamic>;
-                
-                // Debug log status
-                print("LOBBY_WATCHER: Status=${data['status']}, Phase=${data['gamePhase']}");
-
-                // Trigger navigation check
-                _handleNavigation(data); 
-
-                final players = data['players'] as List<dynamic>;
-
-                return Column(
-                  children: [
-                    _buildHeader(),
-                    _buildRoomCodeDisplay(),
-
-                    _buildRoundPicker(),
-                    
-                    const SizedBox(height: 40),
-                    const Text(
-                      "SYNCHRONIZING PLAYERS...",
-                      style: TextStyle(
-                        color: Colors.white24, 
-                        fontSize: 10, 
-                        letterSpacing: 3, 
-                        fontWeight: FontWeight.bold
+          const Text(
+            "Invite code",
+            style: TextStyle(
+              color: Color(0xFF76539B),
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Wrap(
+                spacing: 6,
+                children: codeDigits.map((digit) {
+                  return Container(
+                    width: 38,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xEEF7EEFF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0x33805AB8), width: 1.0),
+                    ),
+                    child: Text(
+                      digit,
+                      style: const TextStyle(
+                        color: Color(0xFF2F0A68),
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-
-                    Expanded(
-                      child: GridView.builder(
-                      padding: const EdgeInsets.all(24),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount, // Use the dynamic variable here
-                        mainAxisSpacing: 16,
-                        crossAxisSpacing: 16,
-                        childAspectRatio: 1.0, // Keeps the tiles square
-                      ),
-                        itemCount: players.length,
-                        itemBuilder: (context, index) {
-                          final player = players[index] as Map<String, dynamic>;
-                          return _buildPlayerCard(player);
-                        },
-                      ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(width: 12),
+              InkWell(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: widget.roomCode));
+                  HapticFeedback.lightImpact();
+                  snackbarKey.currentState?.showSnackBar(
+                    const SnackBar(
+                      content: Text("Invite code copied to clipboard!"),
+                      duration: Duration(seconds: 2),
                     ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.40),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white.withOpacity(0.50)),
+                  ),
+                  child: const Icon(
+                    Icons.copy_all_rounded,
+                    color: Color(0xFF2F0A68),
+                    size: 20,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            "Share this code with friends to join.",
+            style: TextStyle(
+              color: Color(0xFF76539B),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                    _buildActionArea(players.length),
-                  ],
-                );
+  Widget _buildRoundPicker() {
+    if (!widget.isHost) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
+      decoration: BoxDecoration(
+        color: const Color(0x66FFFFFF),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: const Color(0x66FFFFFF),
+          width: 1.2,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F2F0C7A),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Total rounds',
+                style: TextStyle(
+                  color: Color(0xFF2F0A68),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Text(
+                '$_selectedRounds rounds',
+                style: const TextStyle(
+                  color: Color(0xFF76539B),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: const Color(0xFFFFB800),
+              inactiveTrackColor: const Color(0x33805AB8),
+              trackHeight: 6,
+              thumbColor: const Color(0xFFFFB800),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+              overlayColor: const Color(0xFFFFB800).withOpacity(0.20),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+              valueIndicatorColor: const Color(0xFF2F0A68),
+              valueIndicatorTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+            child: Slider(
+              value: _selectedRounds.toDouble(),
+              min: 3,
+              max: 15,
+              divisions: 12,
+              onChanged: (value) {
+                setState(() => _selectedRounds = value.toInt());
+                HapticFeedback.selectionClick();
               },
             ),
           ),
@@ -188,48 +529,315 @@ class _WaitingLobbyScreenState extends State<WaitingLobbyScreen> {
     );
   }
 
-  // --- UI COMPONENTS ---
+  Widget _buildPlayersJoinedCard(List<dynamic> players) {
+    final game = _currentGame;
+    final minPlayers = game?.minPlayers ?? 3;
+    final maxPlayers = game?.maxPlayers ?? 8;
+    final playerCount = players.length;
 
+    final needed = minPlayers - playerCount;
+    final hasEnough = playerCount >= minPlayers;
 
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+    final crossAxisCount = isDesktop ? 4 : 2;
 
-Widget _buildRoundPicker() {
-  if (!widget.isHost) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: const Color(0x66FFFFFF),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: const Color(0x66FFFFFF),
+          width: 1.2,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F2F0C7A),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                "Players joined",
+                style: TextStyle(
+                  color: Color(0xFF2F0A68),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF8B5CF6).withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.35)),
+                ),
+                child: Text(
+                  '$playerCount / $maxPlayers joined',
+                  style: const TextStyle(
+                    color: Color(0xFF2F0A68),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hasEnough
+                ? "Ready to start!"
+                : "Need $needed more player${needed == 1 ? '' : 's'} to start.",
+            style: TextStyle(
+              color: hasEnough ? const Color(0xFF10B981) : const Color(0xFF76539B),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 20),
 
-  return Container(
-    margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Colors.white.withOpacity(0.05),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: isDesktop ? 1.2 : 1.3,
+            ),
+            itemCount: players.length,
+            itemBuilder: (context, index) {
+              final player = players[index] as Map<String, dynamic>;
+              return _buildPlayerCard(player, index);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlayerCard(Map<String, dynamic> player, int index) {
+    final isPlayerHost = player['isHost'] ?? false;
+    final nickname = (player['nickname'] ?? 'Player').toString();
+    final emoji = _getEmojiForIndex(index);
+
+    return InkWell(
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: Colors.white10),
-    ),
-    child: Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      onLongPress: () {
+        if (widget.isHost && !isPlayerHost) {
+          HapticFeedback.heavyImpact();
+          _showKickConfirmation(player['userId'], nickname);
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isPlayerHost ? const Color(0x338B5CF6) : Colors.white.withOpacity(0.40),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isPlayerHost ? const Color(0xFF8B5CF6).withOpacity(0.50) : Colors.white.withOpacity(0.50),
+            width: 1.2,
+          ),
+        ),
+        child: Row(
           children: [
-            const Text("TOTAL ROUNDS", style: TextStyle(color: Colors.white38, fontSize: 10, letterSpacing: 2)),
-            Text("$_selectedRounds", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, fontSize: 18)),
+            // Squircle Avatar
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: Container(
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  emoji,
+                  style: const TextStyle(fontSize: 20),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            // Name and Role
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nickname,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF2F0A68),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    isPlayerHost ? 'Host' : 'Player',
+                    style: TextStyle(
+                      color: isPlayerHost ? const Color(0xFF8B5CF6) : const Color(0xFF76539B),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        Slider(
-          value: _selectedRounds.toDouble(),
-          min: 3,
-          max: 15,
-          divisions: 12,
-          activeColor: Colors.blueAccent,
-          inactiveColor: Colors.white10,
-          onChanged: (value) {
-            setState(() {
-              _selectedRounds = value.toInt();
-            });
-            HapticFeedback.selectionClick();
-          },
+      ),
+    );
+  }
+
+  Widget _buildActionArea(int playerCount) {
+    final game = _currentGame;
+    final minP = game?.minPlayers ?? 3;
+    final maxP = game?.maxPlayers ?? 8;
+    final canStart = playerCount >= minP && playerCount <= maxP;
+    final needed = minP - playerCount;
+
+    if (!widget.isHost) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            decoration: BoxDecoration(
+              color: const Color(0x66FFFFFF),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0F2F0C7A),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF2F0A68)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Waiting for the host to start ($playerCount connected)',
+                    style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 13, fontWeight: FontWeight.w800),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
-    ),
-  );
-}
+      );
+    }
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540),
+        child: InkWell(
+          onTap: (_isStarting || !canStart)
+              ? null
+              : () async {
+                  setState(() => _isStarting = true);
+                  HapticFeedback.mediumImpact();
+
+                  try {
+                    await firebaseService.startGame(
+                      widget.roomCode,
+                      widget.gameId,
+                      hostChosenRounds: _selectedRounds,
+                    );
+                  } catch (e) {
+                    if (mounted) setState(() => _isStarting = false);
+                    snackbarKey.currentState?.showSnackBar(
+                      SnackBar(content: Text('Could not start game: $e')),
+                    );
+                  }
+                },
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            height: 60,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: canStart ? null : const Color(0x33805AB8),
+              gradient: canStart
+                  ? const LinearGradient(
+                      colors: [Color(0xFFFFDE5A), Color(0xFFFFB800)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    )
+                  : null,
+              border: canStart
+                  ? null
+                  : Border.all(color: const Color(0x33805AB8), width: 1.2),
+              boxShadow: canStart
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x33FFB800),
+                        blurRadius: 14,
+                        offset: Offset(0, 6),
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: _isStarting
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF2B0759)),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (canStart) ...[
+                        const Icon(
+                          Icons.play_arrow_rounded,
+                          color: Color(0xFF2B0759),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(
+                        canStart
+                            ? 'Start Game'
+                            : 'Need $needed more player${needed == 1 ? '' : 's'}',
+                        style: TextStyle(
+                          color: canStart ? const Color(0xFF2B0759) : const Color(0x992B0759),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _showInfoBottomSheet(BuildContext context, Game game) {
     showModalBottomSheet(
@@ -240,13 +848,10 @@ Widget _buildRoundPicker() {
         return BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.75,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0E1329).withOpacity(0.9),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              border: Border.all(color: Colors.blueAccent.withOpacity(0.3), width: 1.5),
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF1E3FF),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -258,8 +863,8 @@ Widget _buildRoundPicker() {
                     width: 50,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2.5),
+                      color: const Color(0x33805AB8),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
@@ -269,11 +874,11 @@ Widget _buildRoundPicker() {
                     children: [
                       Container(
                         padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.blueAccent.withOpacity(0.15),
+                        decoration: const BoxDecoration(
+                          color: Color(0x1F8B5CF6),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.info_outline_rounded, color: Colors.blueAccent, size: 24),
+                        child: const Icon(Icons.info_outline_rounded, color: Color(0xFF2F0A68), size: 24),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -281,36 +886,25 @@ Widget _buildRoundPicker() {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              "MISSION BRIEFING",
-                              style: TextStyle(
-                                color: Colors.blueAccent,
-                                fontSize: 10,
-                                letterSpacing: 3,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'monospace'
-                              ),
+                              'Game briefing',
+                              style: TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w800),
                             ),
                             Text(
-                              game.name.toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1
-                              ),
+                              game.name,
+                              style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 22, fontWeight: FontWeight.w900),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, color: Colors.white54),
+                        icon: const Icon(Icons.close_rounded, color: Color(0xFF76539B)),
                         onPressed: () => Navigator.pop(context),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Divider(color: Colors.white10, height: 1),
+                const Divider(color: Color(0x1F805AB8), height: 1),
                 Flexible(
                   child: SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
@@ -319,68 +913,40 @@ Widget _buildRoundPicker() {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          "OBJECTIVE",
-                          style: TextStyle(
-                            color: Colors.blueAccent,
-                            fontSize: 12,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace'
-                          ),
+                          'Objective',
+                          style: TextStyle(color: Color(0xFF2F0A68), fontSize: 13, fontWeight: FontWeight.w900),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           game.description,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            height: 1.5,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: const TextStyle(color: Color(0xFF76539B), fontSize: 15, height: 1.5, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 24),
                         const Text(
-                          "OPERATIONAL MANUAL & RULES",
-                          style: TextStyle(
-                            color: Colors.blueAccent,
-                            fontSize: 12,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace'
-                          ),
+                          'Rules',
+                          style: TextStyle(color: Color(0xFF2F0A68), fontSize: 13, fontWeight: FontWeight.w900),
                         ),
                         const SizedBox(height: 12),
                         Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.02),
+                            color: Colors.white.withOpacity(0.40),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withOpacity(0.05)),
+                            border: Border.all(color: Colors.white.withOpacity(0.50)),
                           ),
                           child: Text(
                             game.instructions,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 14,
-                              height: 1.6,
-                              fontFamily: 'Quicksand',
-                            ),
+                            style: const TextStyle(color: Color(0xFF76539B), fontSize: 14, height: 1.6, fontWeight: FontWeight.w600),
                           ),
                         ),
                         const SizedBox(height: 24),
                         Row(
                           children: [
-                            const Icon(Icons.people_outline_rounded, color: Colors.blueAccent, size: 18),
+                            const Icon(Icons.people_outline_rounded, color: Color(0xFF2F0A68), size: 18),
                             const SizedBox(width: 8),
                             Text(
-                              "PERSONNEL REQUIRED: ${game.minPlayers}-${game.maxPlayers} OPERATIVES",
-                              style: const TextStyle(
-                                color: Colors.white54,
-                                fontSize: 11,
-                                letterSpacing: 1.5,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'monospace'
-                              ),
+                              '${game.minPlayers}-${game.maxPlayers} players',
+                              style: const TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w900),
                             ),
                           ],
                         ),
@@ -393,219 +959,6 @@ Widget _buildRoundPicker() {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildHeader() {
-    final Game? game = games.any((g) => g.id == widget.gameId) ? games.firstWhere((g) => g.id == widget.gameId) : null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
-            onPressed: () => Navigator.pop(context),
-          ),
-          Text(
-            widget.gameId.replaceAll('_', ' ').toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white, 
-              fontWeight: FontWeight.bold, 
-              fontSize: 18, 
-              letterSpacing: 2
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.info_outline_rounded, color: Colors.blueAccent, size: 24),
-            onPressed: () {
-              if (game != null) {
-                _showInfoBottomSheet(context, game);
-              }
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRoomCodeDisplay() {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.03),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white10),
-          ),
-          child: Column(
-            children: [
-              const Text("INVITE CODE", 
-                style: TextStyle(color: Colors.white38, fontSize: 10, letterSpacing: 2)),
-              const SizedBox(height: 5),
-              Text(
-                widget.roomCode,
-                style: const TextStyle(
-                  color: Colors.white, 
-                  fontSize: 38, 
-                  fontWeight: FontWeight.w900, 
-                  letterSpacing: 8
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlayerCard(Map<String, dynamic> player) {
-    bool isPlayerHost = player['isHost'] ?? false;
-    
-    return GestureDetector(
-      onLongPress: () {
-        if (widget.isHost && !isPlayerHost) {
-          HapticFeedback.heavyImpact();
-          _showKickConfirmation(player['userId'], player['nickname']);
-        }
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            decoration: BoxDecoration(
-              color: isPlayerHost ? Colors.blue.withOpacity(0.15) : Colors.white.withOpacity(0.03),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: isPlayerHost ? Colors.blue.withOpacity(0.4) : Colors.white.withOpacity(0.08),
-                width: 1.5,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (isPlayerHost)
-                   const Padding(
-                     padding: EdgeInsets.only(bottom: 8.0),
-                     child: Icon(Icons.stars, color: Colors.blue, size: 16),
-                   ),
-                CircleAvatar(
-                  radius: 25,
-                  backgroundColor: isPlayerHost ? Colors.blue : Colors.white10,
-                  child: Text(
-                    player['nickname'][0].toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  player['nickname'].toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white, 
-                    fontSize: 12, 
-                    fontWeight: FontWeight.w800, 
-                    letterSpacing: 1
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  isPlayerHost ? "CAPTAIN" : "PLAYER",
-                  style: TextStyle(
-                    color: isPlayerHost ? Colors.blue : Colors.white24, 
-                    fontSize: 8, 
-                    fontWeight: FontWeight.bold
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionArea(int playerCount) {
-    final Game? game = games.any((g) => g.id == widget.gameId) ? games.firstWhere((g) => g.id == widget.gameId) : null;
-    final int minP = game?.minPlayers ?? 3;
-    final int maxP = game?.maxPlayers ?? 8;
-    final bool canStart = playerCount >= minP && playerCount <= maxP;
-
-    return Padding(
-      padding: const EdgeInsets.all(32.0),
-      child: widget.isHost
-          ? ElevatedButton(
-              onPressed: (_isStarting || !canStart) ? null : () async {
-              setState(() => _isStarting = true);
-              HapticFeedback.mediumImpact();
-              
-              try {
-                print("🚀 INITIALIZING: Room ${widget.roomCode} with $_selectedRounds rounds");
-                
-                // ONLY CALL THIS ONCE and pass the rounds variable
-                await firebaseService.startGame(
-                  widget.roomCode, 
-                  widget.gameId, 
-                  hostChosenRounds: _selectedRounds
-                );
-                
-                print("✅ START_GAME command sent successfully.");
-              } catch (e) {
-                print("❌ LOBBY_ERROR: $e");
-                if (mounted) setState(() => _isStarting = false);
-              }
-            },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: canStart ? const Color(0xFF3B82F6) : Colors.white.withOpacity(0.05),
-                disabledBackgroundColor: Colors.white.withOpacity(0.05),
-                minimumSize: const Size(double.infinity, 64),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                elevation: canStart ? 10 : 0,
-                shadowColor: canStart ? Colors.blue.withOpacity(0.5) : Colors.transparent,
-              ),
-              child: Text(
-                canStart 
-                    ? "INITIALIZE MISSION" 
-                    : "LOBBY REQ: $playerCount/$minP PLAYERS",
-                style: TextStyle(
-                  color: canStart ? Colors.white : Colors.white30, 
-                  fontWeight: FontWeight.bold, 
-                  letterSpacing: 2
-                ),
-              ),
-            )
-          : Column(
-              children: [
-                const SizedBox(width: 20, height: 20, 
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white24)),
-                const SizedBox(height: 15),
-                Text(
-                  "WAITING FOR CAPTAIN TO START ($playerCount PLAYERS CONNECTED)",
-                  style: const TextStyle(
-                    color: Colors.white24, 
-                    fontSize: 9, 
-                    letterSpacing: 1.5, 
-                    fontWeight: FontWeight.bold
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _glowOrb(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color,
-        boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 40)],
-      ),
     );
   }
 }
