@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:vibration/vibration.dart';
-import 'package:wakelock_plus/wakelock_plus.dart'; // 
+import 'package:wakelock_plus/wakelock_plus.dart'; 
 import '../../models/heads_up_data.dart';
-import '../../core/theme.dart';
 import '../../core/navigation.dart';
+import '../../core/theme/lume_typography.dart';
 
 class HeadsUpGameScreen extends StatefulWidget {
   final List<String> players;
@@ -36,38 +36,55 @@ class _HeadsUpGameScreenState extends State<HeadsUpGameScreen> with TickerProvid
   late AnimationController _glowController;
   late AnimationController _orbController;
   
-  Color _activeGlow = AppTheme.glowBlue;
+  Color _activeGlow = const Color(0x66FFFFFF);
   final Color _correctColor = const Color(0xFF10B981); 
-  final Color _skipColor = const Color(0xFFF59E0B);    
+  final Color _skipColor = const Color(0xFFFFB800);    
   final Color _criticalColor = const Color(0xFFEF4444);
+
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
-    WakelockPlus.enable(); // 🔥 SCREEN WILL NOT SLEEP
+    WakelockPlus.enable(); 
     
     _glowController = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat(reverse: true);
     _orbController = AnimationController(vsync: this, duration: const Duration(seconds: 15))..repeat();
     _initSensors();
   }
 
-  void _initSensors() {
-  _sensorSub = accelerometerEvents.listen((event) {
-    if (!mounted) return;
-    
-    // ONLY listen for tilts if the phase is exactly 'playing'
-    if (_phase == 'playing' && !_inputLocked) {
-      setState(() { _zAxis = event.z; _yAxis = event.y; });
+  @override
+  void dispose() {
+    _sensorSub?.cancel();
+    _glowController.dispose();
+    _orbController.dispose();
+    WakelockPlus.disable(); 
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    super.dispose();
+  }
 
-      if (event.z > 7.0 || event.y > 7.0) {
-        _handleAction(true); // Tilt Down
-      } else if (event.z < -7.0 || event.y < -7.0) {
-        _handleAction(false); // Tilt Up
+  void _initSensors() {
+    _sensorSub = accelerometerEvents.listen((event) {
+      if (!mounted) return;
+      if (_phase == 'playing' && !_inputLocked) {
+        setState(() { _zAxis = event.z; _yAxis = event.y; });
+
+        if (event.z > 7.0 || event.y > 7.0) {
+          _handleAction(true); 
+        } else if (event.z < -7.0 || event.y < -7.0) {
+          _handleAction(false); 
+        }
       }
-    }
-  });
-}
+    });
+  }
 
   void _handleAction(bool correct) async {
     setState(() {
@@ -77,16 +94,18 @@ class _HeadsUpGameScreenState extends State<HeadsUpGameScreen> with TickerProvid
       _roundLogs.add({'word': _currentWord, 'correct': correct});
     });
 
-    if (correct) {
-      Vibration.vibrate(pattern: [0, 80, 40, 80]); // Success thump
-    } else {
-      Vibration.vibrate(duration: 350); // Skip buzz
-    }
+    try {
+      if (correct) {
+        Vibration.vibrate(pattern: [0, 80, 40, 80]); 
+      } else {
+        Vibration.vibrate(duration: 350); 
+      }
+    } catch (_) {}
 
     Future.delayed(const Duration(milliseconds: 700), () {
       if (mounted) {
         setState(() {
-          _activeGlow = _timeLeft <= 3 ? _criticalColor : AppTheme.glowBlue;
+          _activeGlow = _timeLeft <= 3 ? _criticalColor : const Color(0x66FFFFFF);
           _nextWord();
           _inputLocked = false;
         });
@@ -100,7 +119,9 @@ class _HeadsUpGameScreenState extends State<HeadsUpGameScreen> with TickerProvid
       if (!mounted) { t.cancel(); return; }
       if (_countdown > 1) {
         setState(() => _countdown--);
-        Vibration.vibrate(duration: 80); // Tick
+        try {
+          Vibration.vibrate(duration: 80);
+        } catch (_) {}
       } else {
         t.cancel();
         _startRound();
@@ -116,7 +137,9 @@ class _HeadsUpGameScreenState extends State<HeadsUpGameScreen> with TickerProvid
         setState(() {
           _timeLeft--;
           if (_timeLeft <= 3) {
-            Vibration.vibrate(duration: 400); // Danger Buzz
+            try {
+              Vibration.vibrate(duration: 400);
+            } catch (_) {}
           }
         });
       } else {
@@ -127,25 +150,20 @@ class _HeadsUpGameScreenState extends State<HeadsUpGameScreen> with TickerProvid
     });
   }
 
-  // Update this in lib/screens/games/heads_up_game_screen.dart
+  void _moveToNextStep() {
+    _finalScores[widget.players[_currentPlayerIndex]] = _score;
 
-void _moveToNextStep() {
-  // Save the current score to the final leaderboard map first
-  _finalScores[widget.players[_currentPlayerIndex]] = _score;
-
-  if (_currentPlayerIndex < widget.players.length - 1) {
-    // There are more players left
-    setState(() {
-      _currentPlayerIndex++;
-      _phase = 'selection'; // Reset to selection for next operative
-      _score = 0; // Reset score for the new player
-      _roundLogs.clear(); // Clear logs for new player
-    });
-  } else {
-    // All players have finished
-    setState(() => _phase = 'final_leaderboard');
+    if (_currentPlayerIndex < widget.players.length - 1) {
+      setState(() {
+        _currentPlayerIndex++;
+        _phase = 'selection'; 
+        _score = 0; 
+        _roundLogs.clear(); 
+      });
+    } else {
+      setState(() => _phase = 'final_leaderboard');
+    }
   }
-}
 
   void _nextWord() {
     List<String> deck;
@@ -160,12 +178,48 @@ void _moveToNextStep() {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      body: Stack(
-        children: [
-          _buildDynamicMeshBackground(),
-          SafeArea(child: _buildPhaseUI()),
-        ],
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  child: _buildPhaseUI(),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -173,7 +227,7 @@ void _moveToNextStep() {
   Widget _buildPhaseUI() {
     switch (_phase) {
       case 'selection': return _buildDossierSelection();
-      case 'countdown': return Center(child: Text("$_countdown", style: const TextStyle(fontSize: 120, fontWeight: FontWeight.bold, color: Colors.white)));
+      case 'countdown': return Center(child: Text("$_countdown", style: const TextStyle(fontSize: 100, fontWeight: FontWeight.w900, color: Color(0xFF2F0A68))));
       case 'playing': return _buildGameplay();
       case 'debrief': return _buildDebrief();
       case 'final_leaderboard': return _buildFinalLeaderboard();
@@ -183,22 +237,52 @@ void _moveToNextStep() {
 
   Widget _buildGameplay() {
     bool isCritical = _timeLeft <= 3;
+    final width = MediaQuery.of(context).size.width;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text("$_timeLeft", style: TextStyle(fontSize: 30, color: isCritical ? _criticalColor : Colors.white24, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          _buildGlassCard(
-            glow: _activeGlow,
-            isGameplay: true,
-            child: Center(
-              child: Text(_currentWord, textAlign: TextAlign.center, 
-                style: TextStyle(
-                  fontSize: _currentWord.length > 10 ? 40 : 60, 
-                  fontWeight: FontWeight.w900, color: Colors.white,
-                  shadows: [Shadow(color: _activeGlow.withOpacity(0.8), blurRadius: 30)],
-                )),
+          Text(
+            "$_timeLeft", 
+            style: TextStyle(
+              fontSize: 26, 
+              color: isCritical ? _criticalColor : const Color(0xFF76539B), 
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 10),
+          AnimatedBuilder(
+            animation: _glowController,
+            builder: (context, _) => Container(
+              width: width * 0.72,
+              height: 150,
+              decoration: BoxDecoration(
+                color: const Color(0x66FFFFFF),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: _activeGlow != const Color(0x66FFFFFF) ? _activeGlow : const Color(0x66FFFFFF),
+                  width: 2.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (_activeGlow != const Color(0x66FFFFFF) ? _activeGlow : const Color(0x0F2F0C7A)).withOpacity(0.30 * _glowController.value), 
+                    blurRadius: 20, 
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Text(
+                  _currentWord, 
+                  textAlign: TextAlign.center, 
+                  style: TextStyle(
+                    fontSize: _currentWord.length > 10 ? 32 : 46, 
+                    fontWeight: FontWeight.w900, 
+                    color: const Color(0xFF2F0A68),
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -213,96 +297,139 @@ void _moveToNextStep() {
     return Column(
       children: [
         _buildHeader("MISSION REPORT: ${widget.players[_currentPlayerIndex]}"),
+        const SizedBox(height: 6),
+        Text(
+          "$_score SECURED", 
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF2F0A68)),
+        ),
         const SizedBox(height: 10),
-        Text("$_score SECURED", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
-        const SizedBox(height: 15),
         Expanded(
           child: Row(
             children: [
               _buildDebriefColumn("INTEL SECURED", correct, _correctColor),
+              const SizedBox(width: 14),
               _buildDebriefColumn("INTEL LOST", skipped, _skipColor),
             ],
           ),
         ),
+        const SizedBox(height: 8),
         _buildActionBtn(
-        (_currentPlayerIndex < widget.players.length - 1) 
-          ? "READY NEXT OPERATIVE" 
-          : "VIEW FINAL RANKINGS", 
-        _moveToNextStep
-      ),
+          (_currentPlayerIndex < widget.players.length - 1) 
+              ? "READY NEXT OPERATIVE" 
+              : "VIEW FINAL RANKINGS", 
+          _moveToNextStep,
+        ),
       ],
     );
   }
 
   Widget _buildDebriefColumn(String title, List<Map<String, dynamic>> items, Color color) {
     return Expanded(
-      child: Column(
-        children: [
-          Text(title, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 2)),
-          const SizedBox(height: 8),
-          Expanded(
-            child: ListView.builder(
-              itemCount: items.length,
-              itemBuilder: (context, i) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(items[i]['word'], style: const TextStyle(color: Colors.white60, fontSize: 13)),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0x66FFFFFF),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0x66FFFFFF), width: 1.0),
+        ),
+        child: Column(
+          children: [
+            Text(
+              title, 
+              style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ListView.builder(
+                physics: const BouncingScrollPhysics(),
+                itemCount: items.length,
+                itemBuilder: (context, i) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      items[i]['word'], 
+                      style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 13, fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGlassCard({required Widget child, Color glow = Colors.transparent, bool isGameplay = false}) {
-    return AnimatedBuilder(
-      animation: _glowController,
-      builder: (context, _) => Container(
-        width: isGameplay ? MediaQuery.of(context).size.width * 0.8 : 280,
-        height: isGameplay ? 180 : 160,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          border: Border.all(color: glow.withOpacity(0.5), width: 1.5),
-          boxShadow: [
-            BoxShadow(color: glow.withOpacity(0.4 * _glowController.value), blurRadius: 30, spreadRadius: 2),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(40),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-            child: Container(color: Colors.white.withOpacity(0.08), child: child),
+      ),
+    );
+  }
+
+  Widget _buildHeader(String title) {
+    return Row(
+      children: [
+        InkWell(
+          onTap: () => Navigator.pop(context),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withOpacity(0.45),
+              border: Border.all(color: Colors.white.withOpacity(0.50)),
+            ),
+            child: const Center(
+              child: Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF2F0C7A), size: 14),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          title.toUpperCase(),
+          style: const TextStyle(
+            color: Color(0xFF76539B),
+            fontSize: 11,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 2,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActionBtn(String text, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 48, 
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33FFB800),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Text(
+            text, 
+            style: const TextStyle(color: Color(0xFF2B0759), fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: 0.5),
           ),
         ),
       ),
     );
   }
-
-  Widget _buildDynamicMeshBackground() {
-    bool isCritical = _timeLeft <= 3 && _phase == 'playing';
-    return AnimatedBuilder(
-      animation: _orbController,
-      builder: (context, _) => Stack(
-        children: [
-          Positioned(top: -100, left: -100 + (50 * sin(_orbController.value * 2 * pi)), 
-            child: _buildOrb(400, (isCritical ? _criticalColor : _correctColor).withOpacity(0.12))),
-          Positioned(bottom: -100, right: -100 + (50 * cos(_orbController.value * 2 * pi)), 
-            child: _buildOrb(500, (isCritical ? _criticalColor : AppTheme.glowBlue).withOpacity(0.12))),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOrb(double size, Color color) => Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [color, Colors.transparent])));
-  Widget _buildHeader(String title) => Padding(padding: const EdgeInsets.all(15), child: Text(title.toUpperCase(), style: const TextStyle(color: AppTheme.glowBlue, letterSpacing: 4, fontSize: 10)));
-  Widget _buildActionBtn(String text, VoidCallback onTap) => Padding(padding: const EdgeInsets.all(15), child: GestureDetector(onTap: onTap, child: Container(height: 45, decoration: BoxDecoration(color: AppTheme.primaryBlue, borderRadius: BorderRadius.circular(15)), child: Center(child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))))));
 
   Widget _buildDossierSelection() {
     return Column(
       children: [
         _buildHeader("SELECT INTEL: ${widget.players[_currentPlayerIndex]}"),
+        const SizedBox(height: 10),
         Expanded(
           child: PageView.builder(
             itemCount: HeadsUpData.decks.length,
@@ -312,15 +439,33 @@ void _moveToNextStep() {
               bool selected = _selectedDeckIndex == i;
               return AnimatedScale(
                 scale: selected ? 1.0 : 0.85,
-                duration: const Duration(milliseconds: 400),
-                child: _buildGlassCard(
-                  glow: selected ? AppTheme.glowBlue : Colors.transparent,
+                duration: const Duration(milliseconds: 300),
+                child: Container(
+                  width: 240,
+                  decoration: BoxDecoration(
+                    color: const Color(0x66FFFFFF),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: selected ? const Color(0xFF8B5CF6) : const Color(0x66FFFFFF),
+                      width: 1.2,
+                    ),
+                    boxShadow: selected ? const [
+                      BoxShadow(
+                        color: Color(0x1F8B5CF6),
+                        blurRadius: 14,
+                        offset: Offset(0, 4),
+                      ),
+                    ] : null,
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(deck.icon, style: const TextStyle(fontSize: 60)),
-                      const SizedBox(height: 10),
-                      Text(deck.category, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white)),
+                      Text(deck.icon, style: const TextStyle(fontSize: 48)),
+                      const SizedBox(height: 8),
+                      Text(
+                        deck.category, 
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF2F0A68)),
+                      ),
                     ],
                   ),
                 ),
@@ -328,6 +473,7 @@ void _moveToNextStep() {
             },
           ),
         ),
+        const SizedBox(height: 10),
         _buildActionBtn("INITIALIZE NEURAL LINK", () => _startCountdownPhase()),
       ],
     );
@@ -338,19 +484,58 @@ void _moveToNextStep() {
     return Column(
       children: [
         _buildHeader("FINAL RANKINGS"),
-        Expanded(child: ListView.builder(itemCount: sorted.length, itemBuilder: (context, i) => ListTile(title: Text(sorted[i].key, style: const TextStyle(color: Colors.white)), trailing: Text("${sorted[i].value} PTS", style: const TextStyle(color: AppTheme.glowBlue))))),
+        const SizedBox(height: 10),
+        Expanded(
+          child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
+            itemCount: sorted.length,
+            itemBuilder: (context, i) {
+              final entry = sorted[i];
+              final pIndex = widget.players.indexOf(entry.key);
+              final emoji = _getEmojiForIndex(pIndex);
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.0),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                        ),
+                        shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: Text(emoji, style: const TextStyle(fontSize: 14)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        entry.key.toUpperCase(), 
+                        style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Text(
+                      "${entry.value} PTS", 
+                      style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900),
+                    )
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
         _buildActionBtn("TERMINATE SESSION", () => AppNavigation.goHome(context)),
       ],
     );
-  }
-
-  @override
-  void dispose() {
-    _sensorSub?.cancel();
-    _glowController.dispose();
-    _orbController.dispose();
-    WakelockPlus.disable(); // 🔥 RELEASE WAKELOCK
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    super.dispose();
   }
 }

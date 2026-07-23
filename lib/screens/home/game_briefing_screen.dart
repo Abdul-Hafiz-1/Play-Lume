@@ -1,410 +1,558 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/theme/lume_typography.dart';
+import '../../core/recently_played_service.dart';
 import '../../models/game_model.dart';
 
-class GameBriefingScreen extends StatefulWidget {
+class GameBriefingScreen extends StatelessWidget {
   final Game game;
 
   const GameBriefingScreen({super.key, required this.game});
 
   @override
-  State<GameBriefingScreen> createState() => _GameBriefingScreenState();
-}
-
-class _GameBriefingScreenState extends State<GameBriefingScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _pulseController;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
-  }
-
-  // 🎨 REFINED COLOR LOGIC: Desaturated Neons
-  Color _getThemeColor() {
-    switch (widget.game.id) {
-      case 'sync':
-      case 'undercover':
-        return const Color(0xFFB300FF); 
-      case 'spy':
-        return const Color(0xFF00E5FF); 
-      case 'interrogation':
-        return Colors.white; 
-      case 'the_glitch':
-        return const Color(0xFFFC7B77); 
-      case 'heads_up':
-        return const Color(0xFF00E5FF); 
-      case 'guess_the_liar':
-        return const Color(0xFFB300FF); 
-      case 'glitch':
-      case 'mafia':
-        return const Color(0xFFFF3D00); 
-      case 'dont_get_caught':
-        return const Color.fromARGB(255, 174, 58, 54); 
-      case 'dont_get_me_started':
-        return const Color(0xFFF86A05); 
-      case 'informant':
-        return const Color(0xFF09AE64); 
-      case 'most_likely_to':
-        return Colors.white; 
-      default:
-        return const Color(0xFF00E5FF);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final Color themeColor = _getThemeColor();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      RecentlyPlayedService().addRecentlyPlayed(game.id);
+    });
+
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 800;
+
+    final supportsOffline = game.id != 'most_likely_to';
+    final supportsOnline = game.isOnline;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF020408),
-      body: Stack(
-        children: [
-          // 💎 THE FULL-BLEED BANNER
-          Positioned(
-            top: 0, left: 0, right: 0,
-            height: MediaQuery.of(context).size.height * 0.70,
-            child: ShaderMask(
-              shaderCallback: (rect) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.black, Colors.transparent],
-                stops: [0.6, 1.0],
-              ).createShader(rect),
-              blendMode: BlendMode.dstIn,
-              child: Image.asset(
-                widget.game.imageAsset,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(color: Colors.black),
-              ),
-            ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFEEDCFF), // Soft top lavender
+              Color(0xFFD7B7FF), // Soft middle purple
+              Color(0xFF9C63E6), // Soft bottom violet
+            ],
+            stops: [0.0, 0.5, 1.0],
           ),
-
-          // 💎 INTERACTIVE HUD
-          SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildTopNav(),
-                const Spacer(),
-                
-                // MISSION PROTOCOL MARKER
-                _buildMissionMarker(themeColor),
-
-                // CONTENT BLOCK
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.game.name.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white, fontSize: 42, fontWeight: FontWeight.w900,
-                          letterSpacing: 2, height: 1.0
-                        )),
-                      const SizedBox(height: 15),
-                      Text(widget.game.description,
-                        style: const TextStyle(
-                          color: Colors.white54, fontSize: 14, height: 1.6, 
-                          fontFamily: 'Quicksand'
-                        )),
+        ),
+        child: Stack(
+          children: [
+            // Glowing backdrop blobs
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
                     ],
                   ),
                 ),
-
-                // 💎 THE DUAL-STATE ACTION DECK
-                _buildActionDeck(themeColor),
-              ],
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showInfoBottomSheet(BuildContext context) {
-    final Color themeColor = _getThemeColor();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.75,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0E1329).withOpacity(0.9),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              border: Border.all(color: themeColor.withOpacity(0.3), width: 1.5),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 12, bottom: 16),
-                    width: 50,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2.5),
-                    ),
+            Positioned(
+              bottom: -100,
+              right: -100,
+              child: Container(
+                width: 500,
+                height: 500,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFF6F32E2).withOpacity(0.25),
+                      const Color(0xFF6F32E2).withOpacity(0.0),
+                    ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
+              ),
+            ),
+
+            // Scrollable Content
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 920),
+                  child: ListView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isDesktop ? 40.0 : 24.0,
+                      vertical: isDesktop ? 36.0 : 24.0,
+                    ),
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: themeColor.withOpacity(0.15),
-                          shape: BoxShape.circle,
+                      // Back Button
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: InkWell(
+                            onTap: () => Navigator.pop(context),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white.withOpacity(0.45),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.50),
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0x0F2F0C7A),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  color: Color(0xFF2F0C7A),
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        child: Icon(Icons.info_outline_rounded, color: themeColor, size: 24),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
+
+                      // Game Hero Card
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(32),
+                        child: AspectRatio(
+                          aspectRatio: isDesktop ? 16 / 7.5 : 1.75,
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: Image.asset(
+                                  game.imageAsset,
+                                  fit: BoxFit.cover,
+                                  alignment: Alignment.center,
+                                ),
+                              ),
+                              // Vignette Overlay
+                              Positioned.fill(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.transparent,
+                                        const Color(0x441E0638),
+                                        const Color(0xDD1E0638),
+                                      ],
+                                      stops: const [0.0, 0.50, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: isDesktop ? 32 : 20,
+                                right: isDesktop ? 32 : 20,
+                                bottom: isDesktop ? 32 : 20,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      game.name,
+                                      style: TextStyle(
+                                        fontFamily: LumeTypography.headingFamily,
+                                        color: Colors.white,
+                                        fontSize: isDesktop ? 36 : 28,
+                                        fontWeight: FontWeight.w900,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      game.description,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: LumeTypography.bodyFamily,
+                                        color: Colors.white.withOpacity(0.90),
+                                        fontSize: isDesktop ? 15 : 13,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // Metadata Row
+                      Padding(
+                        padding: const EdgeInsets.only(top: 18),
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            _buildMetaChip(
+                              icon: Icons.people_alt_rounded,
+                              label: '${game.minPlayers}-${game.maxPlayers} players',
+                            ),
+                            _buildMetaChip(
+                              icon: Icons.timer_rounded,
+                              label: _durationFor(game),
+                            ),
+                            _buildMetaChip(
+                              icon: Icons.speed_rounded,
+                              label: _difficultyFor(game),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // CTA Actions Box
+                      const SizedBox(height: 32),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 540),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (supportsOffline)
+                                InkWell(
+                                  onTap: () async {
+                                    HapticFeedback.mediumImpact();
+                                    debugPrint('GAME PLAY OFFLINE TAPPED: ${game.id}');
+                                    await RecentlyPlayedService().addRecentlyPlayed(game.id);
+                                    if (context.mounted) {
+                                      Navigator.pushNamed(
+                                        context,
+                                        '/setup/pass_and_play',
+                                        arguments: game,
+                                      );
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Container(
+                                    height: 60,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFFFFD54F), Color(0xFFFFB300)],
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0x33FFB300),
+                                          blurRadius: 14,
+                                          offset: const Offset(0, 6),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: const [
+                                        Icon(Icons.groups_rounded, color: Color(0xFF2F0C7A), size: 20),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          'Play Offline',
+                                          style: TextStyle(
+                                            color: Color(0xFF2F0C7A),
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (supportsOffline && supportsOnline)
+                                const SizedBox(height: 16),
+                              if (supportsOnline)
+                                InkWell(
+                                  onTap: () async {
+                                    HapticFeedback.selectionClick();
+                                    debugPrint('GAME REMOTE PLAY TAPPED: ${game.id}');
+                                    await RecentlyPlayedService().addRecentlyPlayed(game.id);
+                                    if (context.mounted) {
+                                      Navigator.pushNamed(
+                                        context,
+                                        '/game_lobby',
+                                        arguments: game,
+                                      );
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Container(
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.35),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: Colors.white.withOpacity(0.50),
+                                        width: 1.2,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0x0A2B0B45),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: const [
+                                        Icon(Icons.hub_rounded, color: Color(0xFF2F0C7A), size: 20),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          'Remote Play',
+                                          style: TextStyle(
+                                            color: Color(0xFF2F0C7A),
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // Instruction Cards (How it works)
+                      const SizedBox(height: 36),
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.38),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.50),
+                            width: 1.0,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0x0A2B0B45),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              "MISSION BRIEFING",
+                            const Text(
+                              'How it works',
                               style: TextStyle(
-                                color: themeColor.withOpacity(0.8),
-                                fontSize: 10,
-                                letterSpacing: 3,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'monospace'
+                                fontFamily: LumeTypography.headingFamily,
+                                color: Color(0xFF2F0C7A),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                            Text(
-                              widget.game.name.toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1
-                              ),
+                            const SizedBox(height: 18),
+                            _buildBriefStep(
+                              number: '1',
+                              title: 'Prepare Players',
+                              explanation: 'Add everyone who is playing.',
+                            ),
+                            _buildBriefStep(
+                              number: '2',
+                              title: 'Vibe & Prompt',
+                              explanation: _stepTwoFor(game),
+                            ),
+                            _buildBriefStep(
+                              number: '3',
+                              title: 'Secret Reveal',
+                              explanation: 'Pass the phone privately when secrets appear.',
                             ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, color: Colors.white54),
-                        onPressed: () => Navigator.pop(context),
+
+                      // Full Rules card list
+                      const SizedBox(height: 14),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.24),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.40),
+                            width: 1.0,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0x082B0B45),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Theme(
+                          data: ThemeData().copyWith(
+                            dividerColor: Colors.transparent,
+                            colorScheme: const ColorScheme.light(primary: Color(0xFF2F0C7A)),
+                          ),
+                          child: ExpansionTile(
+                            tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                            childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                            title: const Text(
+                              'Full rules',
+                              style: TextStyle(
+                                fontFamily: LumeTypography.headingFamily,
+                                color: Color(0xFF2F0C7A),
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            iconColor: const Color(0xFF2F0C7A),
+                            collapsedIconColor: const Color(0xFF6F3F96),
+                            children: [
+                              Text(
+                                game.instructions,
+                                style: const TextStyle(
+                                  fontFamily: LumeTypography.bodyFamily,
+                                  color: Color(0xFF6F3F96),
+                                  fontSize: 14,
+                                  height: 1.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Divider(color: Colors.white10, height: 1),
-                Flexible(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "OBJECTIVE",
-                          style: TextStyle(
-                            color: themeColor,
-                            fontSize: 12,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace'
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          widget.game.description,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            height: 1.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          "OPERATIONAL MANUAL & RULES",
-                          style: TextStyle(
-                            color: themeColor,
-                            fontSize: 12,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace'
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.02),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withOpacity(0.05)),
-                          ),
-                          child: Text(
-                            widget.game.instructions,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 14,
-                              height: 1.6,
-                              fontFamily: 'Quicksand',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Icon(Icons.people_outline_rounded, color: themeColor, size: 18),
-                            const SizedBox(width: 8),
-                            Text(
-                              "PERSONNEL REQUIRED: ${widget.game.minPlayers}-${widget.game.maxPlayers} OPERATIVES",
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 11,
-                                letterSpacing: 1.5,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'monospace'
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTopNav() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white24, size: 20),
-            onPressed: () => Navigator.pop(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.info_outline_rounded, color: Colors.white70, size: 24),
-            onPressed: () => _showInfoBottomSheet(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMissionMarker(Color theme) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 30),
-      child: Row(
-        children: [
-          Container(width: 3, height: 20, color: theme),
-          const SizedBox(width: 15),
-          Text("PROTOCOL: ${widget.game.id.toUpperCase()}", 
-            style: TextStyle(
-              color: theme.withOpacity(0.8), fontSize: 10, letterSpacing: 4, 
-              fontWeight: FontWeight.bold, fontFamily: 'monospace'
-            )),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionDeck(Color theme) {
-    bool supportsOffline = true;
-    bool supportsOnline = widget.game.isOnline;
-
-    if (widget.game.id == 'most_likely_to') {
-      supportsOffline = false;
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(30, 20, 30, 40),
-      child: Row(
-        children: [
-          if (supportsOffline) ...[
-            Expanded(child: _buildTacticalButton("OFFLINE", theme, false)),
           ],
-          if (supportsOffline && supportsOnline) ...[
-            const SizedBox(width: 20),
-          ],
-          if (supportsOnline) ...[
-            Expanded(child: _buildTacticalButton("ONLINE", theme, true)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTacticalButton(String label, Color theme, bool isPrimary) {
-    return GestureDetector(
-      onTap: () {
-        if (isPrimary) {
-          // Pass the game object directly
-          Navigator.pushNamed(context, '/game_lobby', arguments: widget.game);
-        } else {
-          // ✅ FIXED: Pass the game object as the argument so 'main.dart' doesn't receive null
-          Navigator.pushNamed(
-            context, 
-            '/setup/pass_and_play', 
-            arguments: widget.game,
-          );
-        }
-      },
-      child: AnimatedBuilder(
-        animation: _pulseController,
-        builder: (context, child) => Container(
-          height: 65,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            color: isPrimary ? theme.withOpacity(0.03) : Colors.white.withOpacity(0.01),
-            border: Border.all(
-              color: isPrimary 
-                ? theme.withOpacity(0.4 + (0.4 * _pulseController.value)) 
-                : Colors.white10,
-              width: 1.5,
-            ),
-            boxShadow: isPrimary ? [
-              BoxShadow(
-                color: theme.withOpacity(0.15 * _pulseController.value),
-                blurRadius: 15, spreadRadius: -5,
-              )
-            ] : [],
-          ),
-          child: Center(
-            child: Text(label,
-              style: TextStyle(
-                color: isPrimary ? Colors.white : Colors.white24,
-                fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 3,
-                fontFamily: 'monospace'
-              )),
-          ),
         ),
       ),
     );
   }
 
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
+  Widget _buildMetaChip({required IconData icon, required String label}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.38),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.50),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0x082F0C7A),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: const Color(0xFF2F0C7A), size: 14),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF2F0C7A),
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBriefStep({
+    required String number,
+    required String title,
+    required String explanation,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Color(0xFF2F0C7A),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              number,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Color(0xFF2F0C7A),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  explanation,
+                  style: const TextStyle(
+                    fontFamily: LumeTypography.bodyFamily,
+                    color: Color(0xFF6F3F96),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _durationFor(Game game) {
+    if (game.id == 'mafia') return '35 min';
+    if (game.maxPlayers >= 10) return '20 min';
+    return '12 min';
+  }
+
+  static String _difficultyFor(Game game) {
+    if (game.id == 'mafia' || game.id == 'interrogation') return 'Hard';
+    if (game.id == 'spy' || game.id == 'undercover' || game.id == 'informant') {
+      return 'Medium';
+    }
+    return 'Easy';
+  }
+
+  static String _stepTwoFor(Game game) {
+    if (game.id == 'mafia') return 'Receive secret roles one player at a time.';
+    if (game.id == 'heads_up') return 'Let each player take a turn guessing.';
+    return 'Follow the short prompt and talk it out together.';
   }
 }

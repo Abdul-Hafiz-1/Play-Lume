@@ -11,6 +11,9 @@ class Game {
   final String actualGameRouteName;
   final int minPlayers;
   final int maxPlayers;
+  final String duration;
+  final String difficulty;
+  final String vibe;
 
   Game({
     required this.id,
@@ -23,6 +26,9 @@ class Game {
     required this.actualGameRouteName,
     this.minPlayers = 3,
     this.maxPlayers = 8,
+    this.duration = '15 min',
+    this.difficulty = 'Easy',
+    this.vibe = 'Party',
   });
 }
 
@@ -36,8 +42,11 @@ final List<Game> games = [
     isOnline: true,
     selectionLobbyRouteName: '/game_lobby',
     actualGameRouteName: '/play/guess_the_liar',
-    minPlayers: 3,
+    minPlayers: 4,
     maxPlayers: 10,
+    duration: '15 min',
+    difficulty: 'Easy',
+    vibe: 'Suspense',
   ),
   Game(
     id: 'sync',
@@ -50,6 +59,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/sync',
     minPlayers: 2,
     maxPlayers: 8,
+    duration: '10 min',
+    difficulty: 'Easy',
+    vibe: 'Brainy',
   ),
   Game(
     id: 'dont_get_me_started',
@@ -62,6 +74,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/dont_get_me_started',
     minPlayers: 3,
     maxPlayers: 8,
+    duration: '15 min',
+    difficulty: 'Easy',
+    vibe: 'Chaotic',
   ),
   Game(
     id: 'most_likely_to',
@@ -74,6 +89,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/most_likely_to',
     minPlayers: 3,
     maxPlayers: 12,
+    duration: '8 min',
+    difficulty: 'Easy',
+    vibe: 'Funny',
   ),
   Game(
     id: 'undercover',
@@ -86,6 +104,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/undercover',
     minPlayers: 3,
     maxPlayers: 10,
+    duration: '20 min',
+    difficulty: 'Medium',
+    vibe: 'Suspense',
   ),
   Game(
     id: 'dont_get_caught',
@@ -98,6 +119,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/dont_get_caught',
     minPlayers: 2,
     maxPlayers: 8,
+    duration: '12 min',
+    difficulty: 'Easy',
+    vibe: 'Chaotic',
   ),
   Game(
     id: 'informant',
@@ -110,6 +134,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/informant',
     minPlayers: 3,
     maxPlayers: 10,
+    duration: '18 min',
+    difficulty: 'Medium',
+    vibe: 'Brainy',
   ),
   Game(
     id: 'interrogation',
@@ -122,6 +149,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/interrogation',
     minPlayers: 2,
     maxPlayers: 8,
+    duration: '20 min',
+    difficulty: 'Hard',
+    vibe: 'Suspense',
   ),
   Game(
     id: 'spy',
@@ -134,6 +164,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/spy',
     minPlayers: 3,
     maxPlayers: 10,
+    duration: '18 min',
+    difficulty: 'Medium',
+    vibe: 'Suspense',
   ),
   Game(
     id: 'glitch',
@@ -146,6 +179,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/glitch',
     minPlayers: 3,
     maxPlayers: 10,
+    duration: '15 min',
+    difficulty: 'Medium',
+    vibe: 'Brainy',
   ),
   Game(
     id: 'mafia',
@@ -156,8 +192,11 @@ final List<Game> games = [
     isOnline: false,
     selectionLobbyRouteName: '/setup/pass_and_play',
     actualGameRouteName: '/play/mafia',
-    minPlayers: 5,
-    maxPlayers: 16,
+    minPlayers: 4,
+    maxPlayers: 30,
+    duration: '35 min',
+    difficulty: 'Hard',
+    vibe: 'Suspense',
   ),
   Game(
     id: 'chameleon',
@@ -170,6 +209,9 @@ final List<Game> games = [
     actualGameRouteName: '/play/chameleon',
     minPlayers: 3,
     maxPlayers: 10,
+    duration: '15 min',
+    difficulty: 'Easy',
+    vibe: 'Family',
   ),
   Game(
     id: 'heads_up',
@@ -182,5 +224,8 @@ final List<Game> games = [
     actualGameRouteName: '/play/heads_up',
     minPlayers: 2,
     maxPlayers: 12,
+    duration: '10 min',
+    difficulty: 'Easy',
+    vibe: 'Family',
   ),
 ];

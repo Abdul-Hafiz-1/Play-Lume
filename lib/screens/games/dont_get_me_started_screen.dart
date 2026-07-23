@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../services/firebase_service.dart';
 import '../../models/game_model.dart';
 import '../../core/navigation.dart';
+import '../../core/theme/lume_typography.dart';
 
 class DontGetMeStartedGameScreen extends StatefulWidget {
   final String roomCode;
@@ -27,6 +28,15 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
   int _secondsRemaining = 0;
   bool _isLoading = false;
   static const int _rantingTimeSeconds = 75;
+
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
 
   @override
   void initState() {
@@ -100,62 +110,142 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      body: Stack(
-        children: [
-          Positioned(top: -100, right: -50, child: _glowOrb(300, Colors.orangeAccent.withOpacity(0.05))),
-          Positioned(bottom: -100, left: -50, child: _glowOrb(300, Colors.redAccent.withOpacity(0.05))),
-          
-          SafeArea(
-            child: StreamBuilder<DocumentSnapshot>(
-              stream: firebaseService.getRoomStream(widget.roomCode),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData || !snapshot.data!.exists) return const Center(child: CircularProgressIndicator());
-
-                Map<String, dynamic> roomData = snapshot.data!.data() as Map<String, dynamic>;
-                String phase = roomData['gamePhase'] ?? 'loading';
-                List<dynamic> players = List<dynamic>.from(roomData['players'] ?? []);
-                Map<String, dynamic>? me = players.firstWhereOrNull((p) => p['userId'] == firebaseService.userId);
-
-                if (me == null) return const Center(child: Text("RECONNECTING..."));
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 20),
-                      _buildHeader(roomData['currentRound'] ?? 1, roomData['totalRounds'] ?? 5, me['score'] ?? 0),
-                      const SizedBox(height: 20),
-                      Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 400),
-                          child: _buildPhaseUI(phase, roomData, me, players),
-                        ),
-                      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
                     ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
-          ),
-        ],
+            SafeArea(
+              child: StreamBuilder<DocumentSnapshot>(
+                stream: firebaseService.getRoomStream(widget.roomCode),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData || !snapshot.data!.exists) {
+                    return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
+                  }
+
+                  Map<String, dynamic> roomData = snapshot.data!.data() as Map<String, dynamic>;
+                  String phase = roomData['gamePhase'] ?? 'loading';
+                  List<dynamic> players = List<dynamic>.from(roomData['players'] ?? []);
+                  Map<String, dynamic>? me = players.firstWhereOrNull((p) => p['userId'] == firebaseService.userId);
+
+                  if (me == null) {
+                    return const Center(
+                      child: Text("RECONNECTING...", style: TextStyle(color: Color(0xFF76539B), fontWeight: FontWeight.bold)),
+                    );
+                  }
+
+                  final int currentRound = roomData['currentRound'] ?? 1;
+                  final int totalRounds = roomData['totalRounds'] ?? 5;
+
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 680),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isDesktop ? 40.0 : 24.0,
+                          vertical: isDesktop ? 36.0 : 24.0,
+                        ),
+                        child: Column(
+                          children: [
+                            _buildHeader(currentRound, totalRounds, me['score'] ?? 0),
+                            const SizedBox(height: 24),
+                            Expanded(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 400),
+                                child: _buildPhaseUI(phase, roomData, me, players),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildHeader(int round, int total, int score) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text("BROADCAST SESSION", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-          Text("ROUND $round/$total", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
-        ]),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          const Text("PASSION PTS", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-          Text("$score", style: const TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.w900, fontSize: 18)),
-        ]),
+        InkWell(
+          onTap: () => Navigator.pop(context),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withOpacity(0.45),
+              border: Border.all(color: Colors.white.withOpacity(0.50)),
+            ),
+            child: const Center(
+              child: Icon(Icons.close_rounded, color: Color(0xFF2F0C7A), size: 18),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Don't Get Me Started",
+                style: TextStyle(
+                  color: Color(0xFF2F0A68),
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: LumeTypography.headingFamily,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                "Round $round of $total  •  $score PTS",
+                style: const TextStyle(
+                  color: Color(0xFF76539B),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: LumeTypography.bodyFamily,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -168,11 +258,10 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
       case 'reviewingGuesses': return _buildReviewUI(roomData, me, players);
       case 'roundResults': return _buildRoundResultsUI(roomData, me, players);
       case 'gameOver': return _buildGameOverUI(roomData, players);
-      default: return const Center(child: CircularProgressIndicator());
+      default: return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
     }
   }
 
-  // --- PHASE 1: TOPIC SELECTION ---
   Widget _buildTopicSelectionUI(Map<String, dynamic> roomData, Map<String, dynamic> me, List<dynamic> players) {
     bool isRanter = me['isRantingPlayer'] ?? false;
     String ranterName = players.firstWhereOrNull((p) => p['userId'] == roomData['currentRantingPlayerId'])?['nickname'] ?? 'Someone';
@@ -180,55 +269,115 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(isRanter ? Icons.settings_voice : Icons.hearing, size: 60, color: Colors.orangeAccent),
-        const SizedBox(height: 30),
+        Icon(isRanter ? Icons.settings_voice_rounded : Icons.hearing_rounded, size: 64, color: const Color(0xFF8B5CF6)),
+        const SizedBox(height: 24),
         if (isRanter) ...[
-          const Text("YOU ARE ON THE SOAPBOX", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          const Text("WHAT IS GRINDING YOUR GEARS?", style: TextStyle(color: Colors.white38, fontSize: 12, letterSpacing: 2)),
-          const SizedBox(height: 30),
-          _buildTextField(_topicController, "ENTER RANT TOPIC...", key: "topic_${roomData['currentRound']}"),
-          const SizedBox(height: 20),
+          const Text("YOU ARE ON THE SOAPBOX", style: TextStyle(color: Color(0xFF2F0A68), fontSize: 22, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 6),
+          const Text("WHAT IS GRINDING YOUR GEARS?", style: TextStyle(color: Color(0xFF76539B), fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+          const SizedBox(height: 32),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xEEF7EEFF),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0x33805AB8), width: 1.0),
+            ),
+            child: TextField(
+              controller: _topicController,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 16, fontWeight: FontWeight.bold),
+              decoration: const InputDecoration(
+                hintText: "ENTER RANT TOPIC...",
+                hintStyle: TextStyle(color: Color(0x99805AB8)),
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 18),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
           _buildActionBtn("ANNOUNCE TOPIC", () async {
-             if (_topicController.text.isEmpty) return;
+             if (_topicController.text.trim().isEmpty) return;
              await firebaseService.setRanterTopic(widget.roomCode, firebaseService.userId!, _topicController.text.trim());
-          }, color: Colors.orangeAccent),
+          }),
         ] else ...[
-          Text("$ranterName IS CHOOSING...", style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          const Text("PREPARE YOUR GUESSES", style: TextStyle(color: Colors.white24, letterSpacing: 2)),
+          Text("$ranterName IS CHOOSING...", style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 22, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 6),
+          const Text("PREPARE YOUR GUESSES", style: TextStyle(color: Color(0xFF76539B), fontSize: 13, fontWeight: FontWeight.w700)),
         ],
       ],
     );
   }
 
-  // --- PHASE 2: SETUP (GUESSES & REFERENCE) ---
   Widget _buildSetupUI(Map<String, dynamic> roomData, Map<String, dynamic> me, List<dynamic> players) {
     bool isRanter = me['isRantingPlayer'] ?? false;
     bool isReady = me['isReadyInSetupPhase'] ?? false;
 
-    if (isReady) return _buildStatusCard("DATA TRANSMITTED", "WAITING FOR OTHERS...", Icons.cloud_done, Colors.blueAccent);
+    if (isReady) return _buildStatusCard("DATA TRANSMITTED", "WAITING FOR OTHERS...", Icons.cloud_done_rounded, const Color(0xFF8B5CF6));
 
     return Column(
       children: [
         _buildTopicBanner(roomData['topic'] ?? "UNKNOWN"),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         if (isRanter) ...[
-          const Text("PERSONAL RANT NOTES", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-          const SizedBox(height: 10),
-          Expanded(child: _buildTextField(_rantTextController, "BULLET POINTS FOR YOUR RANT...", expands: true)),
+          const Text("PERSONAL RANT NOTES", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+          const SizedBox(height: 12),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xEEF7EEFF),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0x33805AB8), width: 1.0),
+              ),
+              child: TextField(
+                controller: _rantTextController,
+                maxLines: null,
+                expands: true,
+                style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 15, fontWeight: FontWeight.bold),
+                decoration: const InputDecoration(
+                  hintText: "BULLET POINTS FOR YOUR RANT...",
+                  hintStyle: TextStyle(color: Color(0x99805AB8)),
+                  border: InputBorder.none,
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 20),
           _buildActionBtn("READY TO BROADCAST", () async {
             await firebaseService.setRanterPersonalReferenceAndReady(widget.roomCode, firebaseService.userId!, _rantTextController.text.trim());
           }),
         ] else ...[
-          const Text("PREDICT THEIR RANT", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-          const SizedBox(height: 20),
-          ...List.generate(3, (i) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _buildTextField(_guessControllers[i], "GUESS ${i+1}...", key: "guess_${i}_${roomData['currentRound']}"),
-          )),
-          const Spacer(),
+          const Text("PREDICT THEIR RANT keywords", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+          const SizedBox(height: 16),
+          Expanded(
+            child: ListView.builder(
+              physics: const BouncingScrollPhysics(),
+              itemCount: 3,
+              itemBuilder: (context, i) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xEEF7EEFF),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0x33805AB8), width: 1.0),
+                  ),
+                  child: TextField(
+                    controller: _guessControllers[i],
+                    style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.bold),
+                    decoration: InputDecoration(
+                      hintText: "GUESS KEYWORD ${i+1}...",
+                      hintStyle: const TextStyle(color: Color(0x99805AB8)),
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           _buildActionBtn("LOCK IN GUESSES", () async {
             List<String> g = _guessControllers.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
             if (g.isEmpty) return;
@@ -239,7 +388,6 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
     );
   }
 
-  // --- PHASE 3: RANTING (THE LIVE BROADCAST) ---
   Widget _buildRantingUI(Map<String, dynamic> roomData, Map<String, dynamic> me, List<dynamic> players) {
     bool isRanter = me['isRantingPlayer'] ?? false;
     String ranterName = players.firstWhereOrNull((p) => p['userId'] == roomData['currentRantingPlayerId'])?['nickname'] ?? 'Someone';
@@ -253,25 +401,42 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
           children: [
             _buildPulseDot(),
             const SizedBox(width: 8),
-            Text(_secondsRemaining > 0 ? "LIVE: $_secondsRemaining S" : "SIGNAL LOST", 
-              style: TextStyle(color: _secondsRemaining < 10 ? Colors.redAccent : Colors.greenAccent, fontWeight: FontWeight.bold, letterSpacing: 2)),
+            Text(
+              _secondsRemaining > 0 ? "LIVE: $_secondsRemaining S" : "SIGNAL LOST", 
+              style: TextStyle(
+                color: _secondsRemaining < 10 ? const Color(0xFFEF4444) : const Color(0xFF10B981), 
+                fontWeight: FontWeight.w900, 
+                letterSpacing: 1.5,
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 30),
+        const SizedBox(height: 24),
         if (isRanter) ...[
-          const Text("YOUR NOTES:", style: TextStyle(color: Colors.white24, fontSize: 10)),
+          const Text("YOUR NOTES:", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900)),
           const SizedBox(height: 10),
           Expanded(
             child: Container(
-              width: double.infinity, padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: Colors.white.withOpacity(0.02), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white10)),
-              child: SingleChildScrollView(child: Text(roomData['rantText'] ?? "", style: const TextStyle(color: Colors.white70, fontSize: 18, fontStyle: FontStyle.italic))),
+              width: double.infinity, 
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0x66FFFFFF), 
+                borderRadius: BorderRadius.circular(22), 
+                border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+              ),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Text(
+                  roomData['rantText'] ?? "", 
+                  style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 16, fontWeight: FontWeight.w700, fontStyle: FontStyle.italic),
+                ),
+              ),
             ),
           ),
         ] else ...[
-          Text("$ranterName IS ON THE AIR", style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          const Text("CROSS-REFERENCE YOUR GUESSES:", style: TextStyle(color: Colors.white24, fontSize: 10)),
+          Text("$ranterName IS ON THE AIR", style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 20, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 16),
+          const Text("CROSS-REFERENCE YOUR GUESSES:", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
           Expanded(child: _buildGuessList(me['guesses'] ?? [])),
         ],
@@ -280,17 +445,16 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
     );
   }
 
-  // --- PHASE 4: REVIEW (SCORING) ---
   Widget _buildReviewUI(Map<String, dynamic> roomData, Map<String, dynamic> me, List<dynamic> players) {
     bool isRanter = me['isRantingPlayer'] ?? false;
-    String ranterName = players.firstWhereOrNull((p) => p['userId'] == roomData['currentRantingPlayerId'])?['nickname'] ?? 'Someone';
 
     return Column(
       children: [
-        const Text("POST-BROADCAST REVIEW", style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 2)),
-        const SizedBox(height: 20),
+        const Text("POST-BROADCAST REVIEW", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        const SizedBox(height: 16),
         Expanded(
           child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
             itemCount: players.length,
             itemBuilder: (context, i) {
               final p = players[i];
@@ -299,24 +463,40 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
               return Container(
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.02), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white10)),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF), 
+                  borderRadius: BorderRadius.circular(22), 
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(p['nickname'].toUpperCase(), style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, fontSize: 12)),
-                    const SizedBox(height: 12),
+                    Text(p['nickname'].toUpperCase(), style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900, fontSize: 13)),
+                    const SizedBox(height: 8),
                     ...guesses.asMap().entries.map((entry) {
                       bool isCorrect = entry.value['isCorrect'] ?? false;
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(entry.value['text'], style: TextStyle(color: isCorrect ? Colors.greenAccent : Colors.white70)),
+                        title: Text(
+                          entry.value['text'], 
+                          style: TextStyle(
+                            color: isCorrect ? const Color(0xFF10B981) : const Color(0xFF2F0A68),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         trailing: isRanter ? IconButton(
-                          icon: Icon(isCorrect ? Icons.check_circle : Icons.circle_outlined, color: isCorrect ? Colors.greenAccent : Colors.white24),
+                          icon: Icon(
+                            isCorrect ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, 
+                            color: isCorrect ? const Color(0xFF10B981) : const Color(0xFF76539B).withOpacity(0.5),
+                          ),
                           onPressed: () {
                             HapticFeedback.lightImpact();
                             firebaseService.toggleGuessCorrectness(widget.roomCode, p['userId'], entry.key, !isCorrect);
                           },
-                        ) : Icon(isCorrect ? Icons.check_circle : Icons.circle_outlined, color: isCorrect ? Colors.greenAccent : Colors.white24),
+                        ) : Icon(
+                          isCorrect ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, 
+                          color: isCorrect ? const Color(0xFF10B981) : const Color(0xFF76539B).withOpacity(0.5),
+                        ),
                       );
                     }).toList(),
                   ],
@@ -325,91 +505,199 @@ class _DontGetMeStartedGameScreenState extends State<DontGetMeStartedGameScreen>
             },
           ),
         ),
-        if (isRanter) _buildActionBtn("FINALIZE DEBRIEF", () => firebaseService.calculateAndApplyScoresDGMS(widget.roomCode)),
+        if (isRanter)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _buildActionBtn("FINALIZE DEBRIEF", () => firebaseService.calculateAndApplyScoresDGMS(widget.roomCode)),
+          ),
       ],
     );
   }
 
-  // --- UI COMPONENTS ---
-
   Widget _buildTopicBanner(String topic) {
     return Container(
-      width: double.infinity, padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Colors.redAccent.withOpacity(0.1), borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.redAccent.withOpacity(0.3))),
-      child: Column(children: [
-        const Text("TOPIC DETECTED", style: TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 4)),
-        const SizedBox(height: 8),
-        Text(topic.toUpperCase(), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-      ]),
-    );
-  }
-
-  Widget _buildTextField(TextEditingController controller, String hint, {bool expands = false, String? key}) {
-    return Container(
-      key: key != null ? ValueKey(key) : null,
-      decoration: BoxDecoration(color: Colors.white.withOpacity(0.05), borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white10)),
-      child: TextField(
-        controller: controller, maxLines: expands ? null : 1, expands: expands,
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(hintText: hint, hintStyle: const TextStyle(color: Colors.white10, fontSize: 14), border: InputBorder.none, contentPadding: const EdgeInsets.all(16)),
+      width: double.infinity, 
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0x66FFFFFF), 
+        borderRadius: BorderRadius.circular(22), 
+        border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+      ),
+      child: Column(
+        children: [
+          const Text("TOPIC DETECTED", style: TextStyle(color: Color(0xFF8B5CF6), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
+          const SizedBox(height: 8),
+          Text(
+            topic.toUpperCase(), 
+            textAlign: TextAlign.center, 
+            style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 20, fontWeight: FontWeight.w900),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildPulseDot() {
-    return Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.redAccent, blurRadius: 10)]));
-  }
-
-  Widget _buildGuessList(List<dynamic> guesses) {
-    return ListView.builder(
-      itemCount: guesses.length,
-      itemBuilder: (context, i) => Container(
-        margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white.withOpacity(0.03), borderRadius: BorderRadius.circular(12)),
-        child: Text(guesses[i]['text'], style: const TextStyle(color: Colors.white70)),
+    return Container(
+      width: 10, 
+      height: 10, 
+      decoration: const BoxDecoration(
+        color: Color(0xFFEF4444), 
+        shape: BoxShape.circle, 
+        boxShadow: [BoxShadow(color: Color(0xFFEF4444), blurRadius: 8)],
       ),
     );
   }
 
-  Widget _buildActionBtn(String label, VoidCallback onTap, {Color color = Colors.blueAccent}) {
-    return ElevatedButton(
-      onPressed: onTap,
-      style: ElevatedButton.styleFrom(backgroundColor: color, minimumSize: const Size(double.infinity, 60), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2, color: Colors.white)),
+  Widget _buildGuessList(List<dynamic> guesses) {
+    return ListView.builder(
+      physics: const BouncingScrollPhysics(),
+      itemCount: guesses.length,
+      itemBuilder: (context, i) => Container(
+        margin: const EdgeInsets.only(bottom: 8), 
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0x66FFFFFF), 
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0x66FFFFFF), width: 1.0),
+        ),
+        child: Text(
+          guesses[i]['text'], 
+          style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionBtn(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 60,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33FFB800),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: const TextStyle(color: Color(0xFF2B0759), fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 1.0),
+        ),
+      ),
     );
   }
 
   Widget _buildStatusCard(String title, String sub, IconData icon, Color color) {
-    return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      Icon(icon, color: color, size: 60), const SizedBox(height: 20),
-      Text(title, style: TextStyle(color: color, fontWeight: FontWeight.bold, letterSpacing: 2)),
-      Text(sub, style: const TextStyle(color: Colors.white24, fontSize: 10)),
-    ]));
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          color: const Color(0x66FFFFFF),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 54), 
+            const SizedBox(height: 16),
+            Text(title, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1.5)),
+            const SizedBox(height: 8),
+            Text(sub, style: const TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
   }
 
-  Widget _glowOrb(double size, Color color) {
-    return Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 40)]));
-  }
-
-  // --- RESULTS PLACEHOLDERS ---
   Widget _buildRoundResultsUI(Map<String, dynamic> roomData, Map<String, dynamic> me, List<dynamic> players) {
-     players.sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
-     return Column(children: [
-       const Text("ROUND DEBRIEF", style: TextStyle(color: Colors.white24, letterSpacing: 2)),
-       const SizedBox(height: 20),
-       Expanded(child: ListView.builder(itemCount: players.length, itemBuilder: (context, i) => ListTile(title: Text(players[i]['nickname'], style: const TextStyle(color: Colors.white)), trailing: Text("${players[i]['score']}", style: const TextStyle(color: Colors.orangeAccent))))),
-       if (me['isHost'] == true) _buildActionBtn("NEXT ROUND", () => firebaseService.nextRound(widget.roomCode, widget.gameId)),
-     ]);
+    players.sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
+    return Column(
+      children: [
+        const Text("ROUND DEBRIEF", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        const SizedBox(height: 16),
+        Expanded(
+          child: ListView.builder(
+            physics: const BouncingScrollPhysics(),
+            itemCount: players.length, 
+            itemBuilder: (context, i) {
+              final emoji = _getEmojiForIndex(i);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0x66FFFFFF),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0x66FFFFFF), width: 1.0),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                        ),
+                        shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        players[i]['nickname'], 
+                        style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Text(
+                      "${players[i]['score']} PTS", 
+                      style: const TextStyle(color: Color(0xFF8B5CF6), fontWeight: FontWeight.w900),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        if (me['isHost'] == true)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _buildActionBtn("NEXT ROUND", () => firebaseService.nextRound(widget.roomCode, widget.gameId)),
+          ),
+      ],
+    );
   }
 
   Widget _buildGameOverUI(Map<String, dynamic> roomData, List<dynamic> players) {
-     players.sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
-     return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-       const Icon(Icons.emoji_events, color: Colors.amber, size: 80),
-       const Text("BROADCAST OVER", style: TextStyle(color: Colors.white24)),
-       Text(players.first['nickname'].toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
-       const SizedBox(height: 40),
-       _buildActionBtn("EXIT", () => AppNavigation.goHome(context)),
-     ]);
+    players.sort((a, b) => (b['score'] ?? 0).compareTo(a['score'] ?? 0));
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.emoji_events_rounded, color: Color(0xFFFFB800), size: 84),
+        const SizedBox(height: 16),
+        const Text("BROADCAST OVER", style: TextStyle(color: Color(0xFF76539B), fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 2)),
+        const SizedBox(height: 8),
+        Text(
+          players.first['nickname'].toUpperCase(), 
+          style: const TextStyle(color: Color(0xFF2F0A68), fontSize: 34, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 48),
+        _buildActionBtn("EXIT", () => AppNavigation.goHome(context)),
+      ],
+    );
   }
 }

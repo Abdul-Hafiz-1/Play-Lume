@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/lume_design.dart';
 import '../../core/navigation.dart';
 import 'chameleon_screen.dart';
 import 'dont_get_caught_screen.dart';
@@ -117,40 +118,51 @@ class MissionUnavailableScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = LumeDesign.defaultPalette;
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 72),
-                const SizedBox(height: 18),
-                const Text(
-                  'MISSION UNAVAILABLE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
+      backgroundColor: palette.deep,
+      body: LumeDesign.background(
+        palette: palette,
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: LumePanel(
+                  palette: palette,
+                  borderColor: palette.spark.withOpacity(0.36),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: palette.spark, size: 72),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Game Not Ready',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        "The route '$gameKey' is missing setup data or is not registered.",
+                        style: TextStyle(color: Colors.white.withOpacity(0.66), height: 1.4),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 28),
+                      LumeButton(
+                        label: 'Return home',
+                        icon: Icons.home_rounded,
+                        palette: palette,
+                        onPressed: () => AppNavigation.goHome(context),
+                      ),
+                    ],
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  "The route '$gameKey' is missing required setup data or is not registered.",
-                  style: const TextStyle(color: Colors.white60, height: 1.4),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 28),
-                ElevatedButton.icon(
-                  onPressed: () => AppNavigation.goHome(context),
-                  icon: const Icon(Icons.home_rounded),
-                  label: const Text('RETURN HOME'),
-                ),
-              ],
+              ),
             ),
           ),
         ),

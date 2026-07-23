@@ -3,6 +3,9 @@ import '../../core/navigation.dart';
 import 'package:flutter/services.dart';
 import 'dart:math';
 import 'dart:ui';
+import '../../core/theme/lume_typography.dart';
+import '../../widgets/game/lume_privacy_screen.dart';
+import '../../widgets/game/lume_role_reveal_card.dart';
 
 class GlitchScreen extends StatefulWidget {
   final List<String> players;
@@ -21,9 +24,17 @@ class _GlitchScreenState extends State<GlitchScreen> {
   late Map<String, String> _currentLogic;
   String? _votedPlayer;
 
-  // Broad categories to keep the Glitch hidden longer
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
+
   final List<Map<String, String>> _logicBank = [
-{"cat": "NATURE", "rule": "Must be able to survive underwater"},
+    {"cat": "NATURE", "rule": "Must be able to survive underwater"},
     {"cat": "FOOD", "rule": "Typically served hot"},
     {"cat": "OBJECTS", "rule": "Made primarily of metal"},
     {"cat": "ACTION", "rule": "Something you do at a gym"},
@@ -139,40 +150,59 @@ class _GlitchScreenState extends State<GlitchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 600;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      extendBodyBehindAppBar: true,
-      body: Stack(
-        children: [
-          // Background Gradient
-          Container(
-            width: double.infinity, height: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(-0.8, -0.6), radius: 1.5,
-                colors: [Color(0xFF162252), Color(0xFF04060E)],
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1E3FF),
+              Color(0xFFD8BCFF),
+              Color(0xFF9B63E8),
+            ],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -150,
+              left: -100,
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withOpacity(0.30),
+                      Colors.white.withOpacity(0.0),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          // Floating Glow Orbs
-          Positioned(top: -50, right: -50, child: _glowOrb(150, Colors.blue.withOpacity(0.1))),
-          Positioned(bottom: 100, left: -50, child: _glowOrb(200, Colors.purple.withOpacity(0.05))),
-          
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: _buildCurrentPhase(),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isDesktop ? 40.0 : 24.0,
+                      vertical: isDesktop ? 36.0 : 24.0,
+                    ),
+                    child: _buildCurrentPhase(),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _glowOrb(double size, Color color) {
-    return Container(
-      width: size, height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 50)]),
     );
   }
 
@@ -181,7 +211,7 @@ class _GlitchScreenState extends State<GlitchScreen> {
       case 'reveal': return _buildRevealPhase();
       case 'action': return _buildActionPhase();
       case 'result': return _buildResultPhase();
-      default: return const Center(child: CircularProgressIndicator());
+      default: return const Center(child: CircularProgressIndicator(color: Color(0xFF2F0A68)));
     }
   }
 
@@ -189,207 +219,351 @@ class _GlitchScreenState extends State<GlitchScreen> {
     String currentPlayer = widget.players[_playerIndex];
     bool isGlitch = currentPlayer == _glitchPlayer;
 
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Text("NEURAL LINK", style: TextStyle(color: Color(0xFF3B82F6), letterSpacing: 5, fontWeight: FontWeight.w900, fontSize: 12)),
-        const SizedBox(height: 10),
-        Text(currentPlayer.toUpperCase(), style: const TextStyle(fontSize: 36, color: Colors.white, fontWeight: FontWeight.w200, letterSpacing: 2)),
-        const SizedBox(height: 60),
-        
-        ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
-              padding: const EdgeInsets.all(40),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.05),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: _isDataVisible ? (isGlitch ? Colors.redAccent : const Color(0xFF00FF88)) : Colors.white10, width: 1.5),
+    if (!_isDataVisible) {
+      return LumePrivacyScreen(
+        playerName: currentPlayer,
+        playerIndex: _playerIndex,
+        playerCount: widget.players.length,
+        palette: null,
+        onReveal: () {
+          HapticFeedback.mediumImpact();
+          setState(() => _isDataVisible = true);
+        },
+      );
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '$currentPlayer, your role is',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: LumeTypography.bodyFamily,
+                color: Color(0xFF76539B),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
               ),
-              child: _isDataVisible ? _buildSecretData(isGlitch) : _buildHiddenState(),
             ),
-          ),
+            const SizedBox(height: 18),
+            Center(
+              child: LumeRoleRevealCard(
+                role: isGlitch ? "GLITCH" : "NORMAL",
+                description: isGlitch 
+                    ? "CATEGORY: ${_currentLogic['cat']}\n\nCORRUPTED! You are the glitch. Blend in and guess the logic rule." 
+                    : "CATEGORY: ${_currentLogic['cat']}\n\nLOGIC RULE: ${_currentLogic['rule']}",
+                imageAsset: isGlitch ? 'assets/images/games/mafia.png' : 'assets/images/games/agent.png',
+                color: isGlitch ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                revealed: true,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Player ${_playerIndex + 1} of ${widget.players.length}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: LumeTypography.bodyFamily,
+                color: Color(0xFF76539B),
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 20),
+            InkWell(
+              onTap: () {
+                setState(() {
+                  _isDataVisible = false;
+                  if (_playerIndex < widget.players.length - 1) {
+                    _playerIndex++;
+                  } else {
+                    _phase = 'action';
+                  }
+                });
+              },
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                height: 56,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x33FFB800),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(
+                      Icons.visibility_off_rounded,
+                      color: Color(0xFF2B0759),
+                      size: 20,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Encrypt & Continue',
+                      style: TextStyle(
+                        color: Color(0xFF2B0759),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
-        
-        const SizedBox(height: 60),
-        ElevatedButton(
-          onPressed: () {
-            HapticFeedback.mediumImpact();
-            if (!_isDataVisible) {
-              setState(() => _isDataVisible = true);
-            } else {
-              setState(() {
-                _isDataVisible = false;
-                if (_playerIndex < widget.players.length - 1) _playerIndex++;
-                else _phase = 'action';
-              });
-            }
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _isDataVisible ? const Color(0xFF1F2947) : const Color(0xFF3B82F6),
-            minimumSize: const Size(double.infinity, 70),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          ),
-          child: Text(_isDataVisible ? "ENCRYPT & NEXT" : "DECRYPT LOGIC"),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHiddenState() {
-    return const Column(
-      children: [
-        Icon(Icons.fingerprint, size: 60, color: Colors.white24),
-        SizedBox(height: 20),
-        Text("SCANNING IDENTITY...", style: TextStyle(color: Colors.white24, letterSpacing: 2)),
-      ],
-    );
-  }
-
-  Widget _buildSecretData(bool isGlitch) {
-    return Column(
-      children: [
-        Text("CATEGORY: ${_currentLogic['cat']}", style: TextStyle(color: isGlitch ? Colors.redAccent : const Color(0xFF00FF88), fontWeight: FontWeight.bold, letterSpacing: 2)),
-        const SizedBox(height: 20),
-        Text(
-          isGlitch ? "CORRUPTED\nYOU ARE THE GLITCH" : "LOGIC: ${_currentLogic['rule']}",
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-          textAlign: TextAlign.center,
-        ),
-      ],
+      ),
     );
   }
 
   Widget _buildActionPhase() {
     return Column(
       children: [
-        const SizedBox(height: 40),
-        const Text("GLITCH IS ACTIVE", style: TextStyle(color: Colors.redAccent, letterSpacing: 5, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 40),
-        const Icon(Icons.radar, size: 100, color: Colors.white10),
-        const SizedBox(height: 20),
-        const Text(
-          "All Systems share your data word.\nIdentify the anomaly.",
-          textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 16),
+        _buildHeader("GLITCH ACTIVE", "IDENTIFY THE ANOMALY"),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.all(28),
+          decoration: BoxDecoration(
+            color: const Color(0x66FFFFFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F2F0C7A),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            children: const [
+              Icon(Icons.radar_rounded, size: 64, color: Color(0xFFEF4444)),
+              SizedBox(height: 18),
+              Text(
+                "All Systems share your data word. Go around and say a word matching the rule. Spot the Glitch!",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF2F0A68), fontSize: 16, height: 1.4, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
         ),
         const Spacer(),
         Expanded(
-          flex: 3,
+          flex: 2,
           child: GridView.builder(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 15, mainAxisSpacing: 15, childAspectRatio: 1.8),
-            itemCount: widget.players.length,
-            itemBuilder: (context, index) => GestureDetector(
-              onTap: () => setState(() { _votedPlayer = widget.players[index]; _phase = 'result'; }),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0E1329),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white.withOpacity(0.05)),
-                ),
-                alignment: Alignment.center,
-                child: Text(widget.players[index], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
+            physics: const BouncingScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 1.15,
             ),
+            itemCount: widget.players.length,
+            itemBuilder: (context, index) {
+              final player = widget.players[index];
+              final emoji = _getEmojiForIndex(index);
+
+              return GestureDetector(
+                onTap: () => setState(() { _votedPlayer = player; _phase = 'result'; }),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0x66FFFFFF),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                          ),
+                          shape: ContinuousRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        child: Text(emoji, style: const TextStyle(fontSize: 20)),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        player.toUpperCase(),
+                        style: const TextStyle(color: Color(0xFF2F0A68), fontWeight: FontWeight.w900, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ],
     );
   }
 
-  // Replace the top of your Result Phase with this synchronized builder
-Widget _buildResultPhase() {
-  bool win = _votedPlayer == _glitchPlayer;
-  Color resultColor = win ? const Color(0xFF00FF88) : Colors.redAccent;
+  Widget _buildResultPhase() {
+    bool win = _votedPlayer == _glitchPlayer;
+    Color resultColor = win ? const Color(0xFF10B981) : const Color(0xFFEF4444);
 
-  return Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // Signature Static Icon with Glow
-      Center(
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: resultColor.withOpacity(0.1),
-            boxShadow: [
-              BoxShadow(
-                color: resultColor.withOpacity(0.2),
-                blurRadius: 40,
-                spreadRadius: 5,
-              )
-            ],
-          ),
-          child: Icon(
-            win ? Icons.verified_user_rounded : Icons.cancel_rounded,
-            size: 100,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(
+          win ? Icons.verified_user_rounded : Icons.cancel_rounded,
+          size: 84,
+          color: resultColor,
+        ),
+        const SizedBox(height: 20),
+        Text(
+          win ? "GLITCH PURGED" : "SYSTEM CRASH",
+          style: TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w900,
             color: resultColor,
           ),
+          textAlign: TextAlign.center,
         ),
-      ),
-      const SizedBox(height: 30),
+        const SizedBox(height: 8),
+        Text(
+          win ? "The corrupted player has been isolated." : "The Glitch successfully bypassed the system.",
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF76539B), fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 32),
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: const Color(0x66FFFFFF), 
+            borderRadius: BorderRadius.circular(28), 
+            border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0F2F0C7A),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              const Text("DECRYPTED DATA", style: TextStyle(color: Color(0xFF76539B), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+              const Divider(height: 24, color: Color(0x33805AB8)),
+              Text(
+                "THE GLITCH: $_glitchPlayer", 
+                style: const TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w900, fontSize: 18),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                "THE RULE: ${_currentLogic['rule']}", 
+                style: const TextStyle(color: Color(0xFF3B82F6), fontWeight: FontWeight.w900, fontSize: 18),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 48),
+        _buildActionBtn("RETURN TO HQ", () => AppNavigation.goHome(context)),
+      ],
+    );
+  }
 
-      // Result Title
-      Text(
-        win ? "GLITCH PURGED" : "SYSTEM CRASH",
-        style: const TextStyle(
-          fontSize: 32,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 2.0,
-          color: Colors.white,
-        ),
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 8),
-      Text(
-        win ? "The corrupted player has been isolated." : "The Glitch successfully bypassed the system.",
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Color(0xFF8E95A3), fontSize: 16),
-      ),
-      
-      const SizedBox(height: 40),
-
-      // Evidence Card
-      Container(
-        padding: const EdgeInsets.all(30),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0E1329), 
-          borderRadius: BorderRadius.circular(24), 
-          border: Border.all(color: Colors.white.withOpacity(0.05))
-        ),
-        child: Column(
+  Widget _buildHeader(String title, String sub) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            const Text("DECRYPTED DATA", style: TextStyle(color: Color(0xFF8E95A3), fontSize: 12, letterSpacing: 2)),
-            const SizedBox(height: 15),
-            Text(
-              "THE GLITCH: $_glitchPlayer", 
-              style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 18)
+            InkWell(
+              onTap: () => Navigator.pop(context),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(0.45),
+                  border: Border.all(color: Colors.white.withOpacity(0.50)),
+                ),
+                child: const Center(
+                  child: Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF2F0C7A), size: 18),
+                ),
+              ),
             ),
-            const Divider(height: 30, color: Colors.white10),
-            Text(
-              "THE RULE: ${_currentLogic['rule']}", 
-              style: const TextStyle(color: Color(0xFF00FF88), fontWeight: FontWeight.bold, fontSize: 18)
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Color(0xFF76539B),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      color: Color(0xFF2F0A68),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      fontFamily: LumeTypography.headingFamily,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-      ),
-      
-      const SizedBox(height: 50),
+      ],
+    );
+  }
 
-      // Footer Button
-      ElevatedButton(
-        onPressed: () => AppNavigation.goHome(context), 
-        style: ElevatedButton.styleFrom(
-          minimumSize: const Size(double.infinity, 70),
-          backgroundColor: const Color(0xFF1F2947),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+  Widget _buildActionBtn(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        height: 60,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFE66D), Color(0xFFFFB800)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33FFB800),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
         ),
-        child: const Text("RETURN TO HQ"),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: const TextStyle(color: Color(0xFF2B0759), fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 0.5),
+        ),
       ),
-    ],
-  );
-}
+    );
+  }
 }

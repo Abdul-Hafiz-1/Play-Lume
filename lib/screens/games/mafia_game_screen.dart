@@ -1,265 +1,563 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:play_lumee/logic/mafia_engine.dart';
 import 'package:play_lumee/screens/games/mafia_night_screen.dart';
-import 'package:vibration/vibration.dart';
-import '../../core/theme.dart';
+import '../../core/theme/lume_typography.dart';
+import 'mafia_noir_widgets.dart';
 
 class MafiaGameScreen extends StatefulWidget {
   final List<String> players;
+
   const MafiaGameScreen({super.key, required this.players});
 
   @override
   State<MafiaGameScreen> createState() => _MafiaGameScreenState();
 }
 
-class _MafiaGameScreenState extends State<MafiaGameScreen> with TickerProviderStateMixin {
+class _MafiaGameScreenState extends State<MafiaGameScreen> {
+  String _gamePhase = 'setup'; // 'setup', 'handover', 'revealing'
   int _currentPlayerIndex = 0;
-  bool _isRevealed = false;
-  bool _intelSecured = false; 
-  late Map<String, String> _playerRoles;
+  bool _showRole = false;
+
+  // Selected Preset
+  String _selectedPreset = 'Classic Mafia';
+
+  // Deck counts
+  final Map<String, int> _roleCounts = {};
   
-  late AnimationController _bgController;
-  late AnimationController _pulseController;
+  // Host settings
+  int _discussionTime = 180;
+  int _votingTime = 60;
+  int _nightTime = 60;
+  bool _revealEliminatedRoles = true;
+  bool _selfHealEnabled = true;
+  bool _anonymousVoting = false;
+  bool _sideVictoriesEnabled = true;
+
+  late Map<String, String> _playerRoles;
+
+  final List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
 
   @override
   void initState() {
     super.initState();
-    _assignRoles();
-    _bgController = AnimationController(vsync: this, duration: const Duration(seconds: 20))..repeat();
-    _pulseController = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat(reverse: true);
+    _applyPreset(_selectedPreset);
   }
 
-  void _assignRoles() {
-    List<String> roles = [];
-    int count = widget.players.length;
-    
-    // Balanced Scaling Logic ensuring Jester presence
-    int mafiaCount = (count >= 6) ? 2 : 1;
-    int doctorCount = 1;
-    int detectiveCount = (count >= 5) ? 1 : 0;
-    int jesterCount = (count >= 6) ? 1 : 0;
+  void _applyPreset(String preset) {
+    final count = widget.players.length;
+    for (var role in MafiaRole.allRoles) {
+      _roleCounts[role.id] = 0;
+    }
 
-    for (int i = 0; i < mafiaCount; i++) roles.add("MAFIA");
-    for (int i = 0; i < doctorCount; i++) roles.add("DOCTOR");
-    if (detectiveCount > 0) roles.add("DETECTIVE");
-    if (jesterCount > 0) roles.add("JESTER");
-    
-    while (roles.length < count) roles.add("VILLAGER");
-    roles.shuffle();
-    _playerRoles = Map.fromIterables(widget.players, roles);
-  }
-
-  String _getRoleImage(String role) {
-    switch (role) {
-      case "MAFIA": return "assets/Mafia.jpg";
-      case "DOCTOR": return "assets/Doctor.jpg";
-      case "DETECTIVE": return "assets/Detective.jpg";
-      case "JESTER": return "assets/Jester.jpg";
-      default: return "assets/Villager.jpg";
+    if (preset == 'Classic Mafia') {
+      int mafia = count >= 6 ? (count >= 12 ? 3 : 2) : 1;
+      int doc = 1;
+      int det = count >= 5 ? 1 : 0;
+      int villagers = count - (mafia + doc + det);
+      if (villagers < 0) {
+        villagers = 0;
+        doc = 1;
+        mafia = 1;
+        det = 0;
+      }
+      _roleCounts['MAFIA'] = mafia;
+      _roleCounts['DOCTOR'] = doc;
+      if (det > 0) _roleCounts['DETECTIVE'] = det;
+      _roleCounts['VILLAGER'] = villagers;
+    } else if (preset == 'Beginner') {
+      int mafia = count >= 6 ? 2 : 1;
+      int doc = 1;
+      int villagers = count - (mafia + doc);
+      if (villagers < 0) {
+        villagers = 0;
+        mafia = 1;
+        doc = 1;
+      }
+      _roleCounts['MAFIA'] = mafia;
+      _roleCounts['DOCTOR'] = doc;
+      _roleCounts['VILLAGER'] = villagers;
+    } else if (preset == 'Competitive') {
+      int mafia = count >= 8 ? 2 : 1;
+      int silencer = count >= 6 ? 1 : 0;
+      int doc = 1;
+      int det = 1;
+      int rep = count >= 7 ? 1 : 0;
+      int villagers = count - (mafia + silencer + doc + det + rep);
+      if (villagers < 0) villagers = 0;
+      _roleCounts['MAFIA'] = mafia;
+      if (silencer > 0) _roleCounts['SILENCER'] = silencer;
+      _roleCounts['DOCTOR'] = doc;
+      _roleCounts['DETECTIVE'] = det;
+      if (rep > 0) _roleCounts['REPORTER'] = rep;
+      _roleCounts['VILLAGER'] = villagers;
+    } else if (preset == 'Chaos') {
+      int mafia = 1;
+      int silencer = count >= 8 ? 1 : 0;
+      int saboteur = count >= 6 ? 1 : 0;
+      int doc = 1;
+      int det = 1;
+      int mimic = count >= 7 ? 1 : 0;
+      int jester = count >= 8 ? 1 : 0;
+      int collector = count >= 9 ? 1 : 0;
+      int wildcard = count >= 10 ? 1 : 0;
+      int villagers = count - (mafia + silencer + saboteur + doc + det + mimic + jester + collector + wildcard);
+      if (villagers < 0) villagers = 0;
+      _roleCounts['MAFIA'] = mafia;
+      if (silencer > 0) _roleCounts['SILENCER'] = silencer;
+      if (saboteur > 0) _roleCounts['SABOTEUR'] = saboteur;
+      _roleCounts['DOCTOR'] = doc;
+      _roleCounts['DETECTIVE'] = det;
+      if (mimic > 0) _roleCounts['MIMIC'] = mimic;
+      if (jester > 0) _roleCounts['JESTER'] = jester;
+      if (collector > 0) _roleCounts['COLLECTOR'] = collector;
+      if (wildcard > 0) _roleCounts['WILD_CARD'] = wildcard;
+      _roleCounts['VILLAGER'] = villagers;
+    } else if (preset == 'Social') {
+      int mafia = count >= 6 ? 2 : 1;
+      int jester = count >= 5 ? 1 : 0;
+      int gossip = count >= 6 ? 1 : 0;
+      int loudmouth = count >= 7 ? 1 : 0;
+      int villagers = count - (mafia + jester + gossip + loudmouth);
+      if (villagers < 0) villagers = 0;
+      _roleCounts['MAFIA'] = mafia;
+      if (jester > 0) _roleCounts['JESTER'] = jester;
+      if (gossip > 0) _roleCounts['GOSSIP'] = gossip;
+      if (loudmouth > 0) _roleCounts['LOUDMOUTH'] = loudmouth;
+      _roleCounts['VILLAGER'] = villagers;
     }
   }
 
-  Color _getRoleColor(String role) {
-    switch (role) {
-      case "MAFIA": return const Color(0xFFEF4444);
-      case "DOCTOR": return const Color(0xFF3B82F6);
-      case "DETECTIVE": return const Color(0xFF00CED1);
-      case "JESTER": return const Color(0xFFF59E0B);
-      default: return const Color(0xFF10B981);
+  int get _totalSelectedRoles => _roleCounts.values.fold(0, (sum, count) => sum + count);
+
+  List<String> _getValidationErrors() {
+    final errors = <String>[];
+    final total = _totalSelectedRoles;
+    final target = widget.players.length;
+
+    if (total != target) {
+      errors.add("Deck size ($total) must match player count ($target).");
     }
+
+    final mafiaCount = _roleCounts['MAFIA'] ?? 0;
+    final silencerCount = _roleCounts['SILENCER'] ?? 0;
+    final disguiserCount = _roleCounts['DISGUISER'] ?? 0;
+    final saboteurCount = _roleCounts['SABOTEUR'] ?? 0;
+    final totalMafia = mafiaCount + silencerCount + disguiserCount + saboteurCount;
+
+    if (totalMafia == 0) {
+      errors.add("At least one Mafia family role is required.");
+    }
+
+    return errors;
+  }
+
+  List<String> _getValidationWarnings() {
+    final warnings = <String>[];
+    final target = widget.players.length;
+
+    final mafiaCount = _roleCounts['MAFIA'] ?? 0;
+    final silencerCount = _roleCounts['SILENCER'] ?? 0;
+    final disguiserCount = _roleCounts['DISGUISER'] ?? 0;
+    final saboteurCount = _roleCounts['SABOTEUR'] ?? 0;
+    final totalMafia = mafiaCount + silencerCount + disguiserCount + saboteurCount;
+
+    if (totalMafia > (target * 0.35)) {
+      warnings.add("High Mafia ratio may disadvantage Town.");
+    }
+
+    if ((_roleCounts['DOCTOR'] ?? 0) == 0) {
+      warnings.add("No Doctor enabled: Town has no defense.");
+    }
+
+    return warnings;
+  }
+
+  void _autoBalanceDeck() {
+    final target = widget.players.length;
+    final currentTotalWithoutVillagers = _roleCounts.entries
+        .where((e) => e.key != 'VILLAGER')
+        .fold(0, (sum, e) => sum + e.value);
+
+    setState(() {
+      int remaining = target - currentTotalWithoutVillagers;
+      if (remaining < 0) {
+        _applyPreset(_selectedPreset);
+      } else {
+        _roleCounts['VILLAGER'] = remaining;
+      }
+    });
+    HapticFeedback.mediumImpact();
+  }
+
+  void _beginGame() {
+    final errors = _getValidationErrors();
+    if (errors.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errors.first)));
+      return;
+    }
+
+    _playerRoles = _assignRoles();
+    setState(() {
+      _gamePhase = 'handover';
+      _currentPlayerIndex = 0;
+      _showRole = false;
+    });
+  }
+
+  Map<String, String> _assignRoles() {
+    final rolesList = <String>[];
+    _roleCounts.forEach((roleId, count) {
+      for (var i = 0; i < count; i++) {
+        rolesList.add(roleId);
+      }
+    });
+    final secureRand = Random.secure();
+    for (var i = rolesList.length - 1; i > 0; i--) {
+      var n = secureRand.nextInt(i + 1);
+      var temp = rolesList[i];
+      rolesList[i] = rolesList[n];
+      rolesList[n] = temp;
+    }
+    return Map<String, String>.fromIterables(widget.players, rolesList);
+  }
+
+  void _finishCurrentReveal() {
+    HapticFeedback.selectionClick();
+    final isLast = _currentPlayerIndex == widget.players.length - 1;
+    if (isLast) {
+      final session = MafiaSession(
+        allPlayers: widget.players,
+        roles: _playerRoles,
+        revealEliminatedRoles: _revealEliminatedRoles,
+        selfHealEnabled: _selfHealEnabled,
+        anonymousVoting: _anonymousVoting,
+        sideVictoriesEnabled: _sideVictoriesEnabled,
+        discussionTime: _discussionTime,
+        votingTime: _votingTime,
+        nightTime: _nightTime,
+      );
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => MafiaNightScreen(session: session)),
+      );
+      return;
+    }
+
+    setState(() {
+      _currentPlayerIndex++;
+      _showRole = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    String currentPlayer = widget.players[_currentPlayerIndex];
-    String role = _playerRoles[currentPlayer]!;
-    Color roleColor = _getRoleColor(role);
+    if (_gamePhase == 'setup') {
+      return _buildSetupScreen();
+    }
+
+    final player = widget.players[_currentPlayerIndex];
+    final roleId = _playerRoles[player]!;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF04060E),
-      body: Stack(
-        children: [
-          _buildLivingBackground(roleColor),
-          SafeArea(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 800),
-              switchInCurve: Curves.easeInOutCubic,
-              switchOutCurve: Curves.easeInOutCubic,
-              child: _intelSecured 
-                ? _buildTransferScreen(roleColor) 
-                : _buildRevealStep(currentPlayer, role, roleColor),
-            ),
-          ),
-        ],
+      backgroundColor: Colors.black,
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: _showRole
+            ? _RoleRevealStage(
+                key: ValueKey('role-$player'),
+                player: player,
+                role: roleId,
+                playerIndex: _currentPlayerIndex,
+                playerCount: widget.players.length,
+                onDone: _finishCurrentReveal,
+              )
+            : _buildPrivacyHandoverScreen(player),
       ),
     );
   }
 
-  Widget _buildRevealStep(String name, String role, Color color) {
-    return Center(
-      key: const ValueKey("reveal_step"),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildSubtitle("IDENTITY SECURED FOR"),
-          const SizedBox(height: 8),
-          Text(name.toUpperCase(), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 2)),
-          const SizedBox(height: 40),
-          GestureDetector(
-            onLongPressStart: (_) {
-              setState(() => _isRevealed = true);
-              Vibration.vibrate(duration: 40);
-              HapticFeedback.mediumImpact();
-            },
-            onLongPressEnd: (_) => setState(() => _isRevealed = false),
-            child: _buildRoleCard(role, color, _isRevealed),
-          ),
-          const SizedBox(height: 50),
-          AnimatedOpacity(
-            opacity: _isRevealed ? 0 : 1,
-            duration: const Duration(milliseconds: 400),
-            child: _buildCreativeButton("SECURE INTEL", () => setState(() => _intelSecured = true), color),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildSetupScreen() {
+    final errors = _getValidationErrors();
+    final warnings = _getValidationWarnings();
+    final canStart = errors.isEmpty;
 
-  Widget _buildTransferScreen(Color roleColor) {
-    bool isLast = _currentPlayerIndex == widget.players.length - 1;
-    String nextPlayer = isLast ? "EVERYONE" : widget.players[_currentPlayerIndex + 1];
-
-    return Center(
-      key: const ValueKey("transfer_step"),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildGlowingIcon(Icons.swap_horizontal_circle_outlined),
-          const SizedBox(height: 30),
-          _buildSubtitle("INTEL ENCRYPTED"),
-          const SizedBox(height: 12),
-          Text("HAND TO $nextPlayer", textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 1)),
-          const SizedBox(height: 60),
-          _buildCreativeButton(
-            "I AM ${nextPlayer.toUpperCase()}", 
-            () {
-              if (isLast) {
-                // 🚀 THE FIX: This is the bridge you were missing
-                // We create the session and move to the Night Screen
-                final session = MafiaSession(
-                  allPlayers: widget.players,
-                  roles: _playerRoles,
-                );
-
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => MafiaNightScreen(session: session),
-                  ),
-                );
-              } else {
-                // Logic for middle players
-                setState(() {
-                  _currentPlayerIndex++;
-                  _intelSecured = false;
-                  _isRevealed = false;
-                });
-              }
-            }, 
-            AppTheme.primaryBlue
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSubtitle(String text) {
-    return Text(text, style: TextStyle(color: Colors.white.withOpacity(0.3), letterSpacing: 4, fontSize: 10, fontWeight: FontWeight.bold));
-  }
-
-  Widget _buildGlowingIcon(IconData icon) {
-    return AnimatedBuilder(
-      animation: _pulseController,
-      builder: (context, child) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: AppTheme.glowBlue.withOpacity(0.2 * _pulseController.value), blurRadius: 40, spreadRadius: 10)],
-        ),
-        child: Icon(icon, size: 80, color: Colors.white.withOpacity(0.6)),
-      ),
-    );
-  }
-
-  Widget _buildCreativeButton(String text, VoidCallback onTap, Color themeColor) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedBuilder(
-            animation: _pulseController,
-            builder: (context, _) => Container(
-              width: 220, height: 30,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(50),
-                boxShadow: [BoxShadow(color: themeColor.withOpacity(0.3 * _pulseController.value), blurRadius: 25, spreadRadius: 2)],
-              ),
-            ),
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(50),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-              child: Container(
-                width: 280, height: 60,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.05),
-                  borderRadius: BorderRadius.circular(50),
-                  border: Border.all(color: Colors.white.withOpacity(0.1), width: 1.2),
-                ),
-                child: Center(
-                  child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 13)),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRoleCard(String role, Color color, bool revealed) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutQuint,
-      width: 310, height: 460,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(45),
-        border: Border.all(color: revealed ? color.withOpacity(0.5) : Colors.white10, width: 2),
-        boxShadow: [if (revealed) BoxShadow(color: color.withOpacity(0.3), blurRadius: 40, spreadRadius: 10)],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(45),
-        child: Stack(
+    return Scaffold(
+      backgroundColor: const Color(0xFF0C0214),
+      body: SafeArea(
+        child: Column(
           children: [
-            Positioned.fill(child: Image.asset(_getRoleImage(role), fit: BoxFit.cover)),
-            BackdropFilter(
-              filter: ImageFilter.blur(
-                sigmaX: revealed ? 0.0 : 30.0, 
-                sigmaY: revealed ? 0.0 : 30.0,
+            // Immersive Header (No AppBar)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "MAFIA SETUP",
+                    style: TextStyle(
+                      color: Color(0xFFF8EAFF),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                      fontFamily: LumeTypography.headingFamily,
+                    ),
+                  ),
+                  DropdownButton<String>(
+                    dropdownColor: const Color(0xFF11051D),
+                    value: _selectedPreset,
+                    underline: const SizedBox(),
+                    items: ['Classic Mafia', 'Beginner', 'Competitive', 'Chaos', 'Social'].map((preset) {
+                      return DropdownMenuItem<String>(
+                        value: preset,
+                        child: Text(
+                          preset.toUpperCase(),
+                          style: const TextStyle(color: Color(0xFFFFB800), fontWeight: FontWeight.w900, fontSize: 11),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() {
+                          _selectedPreset = val;
+                          _applyPreset(val);
+                        });
+                        HapticFeedback.mediumImpact();
+                      }
+                    },
+                  ),
+                ],
               ),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 400),
-                color: revealed ? Colors.black.withOpacity(0.55) : Colors.white.withOpacity(0.05),
-                padding: const EdgeInsets.all(35),
-                child: revealed 
-                    ? _buildCardText(role, color) 
-                    : Center(child: Icon(Icons.fingerprint, size: 90, color: Colors.white.withOpacity(0.15))),
+            ),
+
+            // Responsive Player Avatars Row (Replaces Excel List)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SizedBox(
+                height: 52,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: widget.players.length,
+                  itemBuilder: (context, index) {
+                    final name = widget.players[index];
+                    final emoji = _emojiPool[index % _emojiPool.length];
+                    return Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF210C35),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0x33C9A8D9)),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(emoji, style: const TextStyle(fontSize: 14)),
+                          const SizedBox(width: 6),
+                          Text(
+                            name.toUpperCase(),
+                            style: const TextStyle(color: Color(0xFFF8EAFF), fontSize: 10, fontWeight: FontWeight.w900),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Validation Telemetry warning banner
+            if (errors.isNotEmpty || warnings.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: InkWell(
+                  onTap: _autoBalanceDeck,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: errors.isNotEmpty ? const Color(0xFFE11D48).withOpacity(0.08) : const Color(0xFFFFB800).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: errors.isNotEmpty ? const Color(0xFFE11D48).withOpacity(0.3) : const Color(0xFFFFB800).withOpacity(0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            errors.isNotEmpty ? errors.first : warnings.first,
+                            style: TextStyle(
+                              color: errors.isNotEmpty ? const Color(0xFFE11D48) : const Color(0xFFFFB800),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (errors.isNotEmpty)
+                          const Icon(Icons.flash_on_rounded, color: Color(0xFFFFB800), size: 16),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+
+            // Horizontal Collectible cards builder (deck config list)
+            Expanded(
+              child: PageView.builder(
+                controller: PageController(viewportFraction: 0.8),
+                physics: const BouncingScrollPhysics(),
+                itemCount: MafiaRole.allRoles.length,
+                itemBuilder: (context, index) {
+                  final role = MafiaRole.allRoles[index];
+                  final count = _roleCounts[role.id] ?? 0;
+                  final isTown = role.alignment == 'TOWN ALLIANCE';
+                  final isMafia = role.alignment == 'MAFIA FAMILY';
+                  final diff = role.id == 'VILLAGER' || role.id == 'MAFIA' || role.id == 'DOCTOR' ? 'BEGINNER' : (role.id == 'COLLECTOR' || role.id == 'MIMIC' ? 'ADVANCED' : 'INTERMEDIATE');
+
+                  return Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF11051D).withOpacity(0.85),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: count > 0 ? role.accentColor.withOpacity(0.4) : const Color(0x33C9A8D9),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        if (count > 0)
+                          BoxShadow(color: role.accentColor.withOpacity(0.12), blurRadius: 16),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Image.asset(role.assetPath, fit: BoxFit.cover),
+                                Container(
+                                  decoration: const BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [Colors.transparent, Color(0x990C0214), Color(0xFF0C0214)],
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 12,
+                                  left: 12,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: isMafia ? const Color(0xFFE11D48) : (isTown ? const Color(0xFF00CED1) : const Color(0xFFFFB800)),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      diff,
+                                      style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            flex: 4,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    role.name.toUpperCase(),
+                                    style: TextStyle(
+                                      color: role.accentColor,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w900,
+                                      fontFamily: LumeTypography.headingFamily,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    role.summary,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Color(0xFFC9A8D9), fontSize: 11, height: 1.3),
+                                  ),
+                                  const Spacer(),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(Icons.remove_circle_outline_rounded, color: Color(0xFFC9A8D9), size: 24),
+                                        onPressed: count > 0
+                                            ? () {
+                                                setState(() {
+                                                  _roleCounts[role.id] = count - 1;
+                                                });
+                                                HapticFeedback.lightImpact();
+                                              }
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        "$count",
+                                        style: TextStyle(
+                                          color: count > 0 ? role.accentColor : const Color(0xFFC9A8D9),
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(Icons.add_circle_outline_rounded, color: Color(0xFFC9A8D9), size: 24),
+                                        onPressed: _totalSelectedRoles < widget.players.length
+                                            ? () {
+                                                setState(() {
+                                                  _roleCounts[role.id] = count + 1;
+                                                });
+                                                HapticFeedback.lightImpact();
+                                              }
+                                            : null,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Setup Launch CTA button
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: MafiaPrimaryButton(
+                label: canStart ? "LAUNCH SESSION" : "DECK DEBALANCED",
+                onPressed: canStart ? _beginGame : null,
               ),
             ),
           ],
@@ -268,51 +566,320 @@ class _MafiaGameScreenState extends State<MafiaGameScreen> with TickerProviderSt
     );
   }
 
-  Widget _buildCardText(String role, Color color) {
-    String desc = "";
-    if (role == "MAFIA") desc = "Eliminate the town without being caught. Coordinate at night.";
-    else if (role == "DOCTOR") desc = "Protect one person each night. You can save yourself once.";
-    else if (role == "DETECTIVE") desc = "Check one player's alignment each night.";
-    else if (role == "JESTER") desc = "Tricking the town into voting you out is your only goal!";
-    else desc = "Find the Mafia and vote them out during the day.";
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(role, style: TextStyle(fontSize: 48, fontWeight: FontWeight.w900, color: color, letterSpacing: 6, shadows: [Shadow(color: Colors.black.withOpacity(0.8), blurRadius: 20)])),
-          ),
+  Widget _buildPrivacyHandoverScreen(String playerName) {
+    return Container(
+      color: Colors.black,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.lock_outline_rounded, color: Color(0xFFE11D48), size: 56),
+            const SizedBox(height: 16),
+            const Text(
+              "PASS DEVICE TO",
+              style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.5),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              playerName.toUpperCase(),
+              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 1.0),
+            ),
+            const SizedBox(height: 24),
+            MafiaPrimaryButton(
+              label: "OPEN ASSIGNMENT",
+              onPressed: () {
+                HapticFeedback.mediumImpact();
+                setState(() => _showRole = true);
+              },
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Container(height: 3, width: 50, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(10))),
-        const SizedBox(height: 30),
-        Text(desc, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withOpacity(0.95), fontSize: 16, height: 1.5, shadows: [Shadow(color: Colors.black, blurRadius: 15)])),
-      ],
+      ),
     );
   }
+}
 
-  Widget _buildLivingBackground(Color roleColor) {
-    return AnimatedBuilder(
-      animation: _bgController,
-      builder: (context, _) => Stack(
-        children: [
-          Positioned(top: -100 + (60 * sin(_bgController.value * 2 * pi)), left: -50, child: _buildOrb(500, roleColor.withOpacity(0.12))),
-          Positioned(bottom: -50, right: -100 + (50 * sin(_bgController.value * 2 * pi)), child: _buildOrb(600, AppTheme.glowBlue.withOpacity(0.1))),
-          BackdropFilter(filter: ImageFilter.blur(sigmaX: 100, sigmaY: 100), child: Container(color: Colors.transparent)),
-        ],
+class _RoleRevealStage extends StatefulWidget {
+  final String player;
+  final String role;
+  final int playerIndex;
+  final int playerCount;
+  final VoidCallback onDone;
+
+  const _RoleRevealStage({
+    super.key,
+    required this.player,
+    required this.role,
+    required this.playerIndex,
+    required this.playerCount,
+    required this.onDone,
+  });
+
+  @override
+  State<_RoleRevealStage> createState() => _RoleRevealStageState();
+}
+
+class _RoleRevealStageState extends State<_RoleRevealStage> with TickerProviderStateMixin {
+  double _holdRatio = 0.0;
+  bool _revealThresholdMet = false;
+  Timer? _holdTimer;
+
+  late AnimationController _fadeController;
+  late Animation<double> _scaleAnimation;
+  late Animation<double> _slideAnimation;
+
+  late AnimationController _pulseController;
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeController = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
+    _scaleAnimation = CurvedAnimation(parent: _fadeController, curve: Curves.easeOutBack);
+    _slideAnimation = Tween<double>(begin: 30, end: 0).animate(CurvedAnimation(parent: _fadeController, curve: Curves.easeOutCubic));
+
+    _pulseController = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat(reverse: true);
+    _fadeController.forward();
+  }
+
+  @override
+  void dispose() {
+    _fadeController.dispose();
+    _pulseController.dispose();
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onPressStart() {
+    HapticFeedback.heavyImpact();
+    _holdTimer?.cancel();
+    _holdTimer = Timer.periodic(const Duration(milliseconds: 40), (timer) {
+      if (!mounted) return;
+      setState(() {
+        if (_holdRatio < 1.0) {
+          _holdRatio += 0.045; // ~0.9 seconds hold
+          if (_holdRatio >= 1.0) {
+            _holdRatio = 1.0;
+            _revealThresholdMet = true;
+            _holdTimer?.cancel();
+            HapticFeedback.vibrate();
+          } else {
+            HapticFeedback.lightImpact();
+          }
+        }
+      });
+    });
+  }
+
+  void _onPressEnd() {
+    _holdTimer?.cancel();
+    if (!_revealThresholdMet) {
+      setState(() {
+        _holdRatio = 0.0;
+      });
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final role = MafiaRole.getRole(widget.role);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    widget.player.toUpperCase(),
+                    style: const TextStyle(
+                      color: Color(0xFFF8EAFF),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  Text(
+                    'Player ${widget.playerIndex + 1} of ${widget.playerCount}',
+                    style: const TextStyle(color: Color(0xFFC9A8D9), fontSize: 11, fontWeight: FontWeight.w900),
+                  ),
+                ],
+              ),
+            ),
+
+            // Card Reveal viewport
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: GestureDetector(
+                  onTapDown: (_) => _onPressStart(),
+                  onTapUp: (_) => _onPressEnd(),
+                  onTapCancel: () => _onPressEnd(),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: _holdRatio > 0.0 ? role.accentColor.withOpacity(0.1 + _holdRatio * 0.4) : const Color(0x1FA291C2),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _buildRevealedContent(role),
+                          // Overlay that fades out as holdRatio increases
+                          Opacity(
+                            opacity: 1.0 - _holdRatio,
+                            child: _buildHiddenContent(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Primary Action Button
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: MafiaPrimaryButton(
+                label: _revealThresholdMet ? "DONE / HIDE & PASS" : "HOLD TO REVEAL FIRST",
+                onPressed: _revealThresholdMet ? widget.onDone : null,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildOrb(double size, Color color) => Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [color, Colors.transparent])));
+  Widget _buildRevealedContent(MafiaRole role) {
+    return Column(
+      children: [
+        // Top 60% Character Artwork
+        Expanded(
+          flex: 6,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(role.assetPath, fit: BoxFit.cover),
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0x66000000), Colors.black],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
 
-  @override
-  void dispose() { 
-    _bgController.dispose(); 
-    _pulseController.dispose();
-    super.dispose(); 
+        // Bottom 40% Action overlay details
+        Expanded(
+          flex: 4,
+          child: Container(
+            color: Colors.black,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  decoration: BoxDecoration(
+                    color: role.teamColor.withOpacity(0.85),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    role.teamName,
+                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 2.0),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  role.name.toUpperCase(),
+                  style: TextStyle(
+                    color: role.accentColor,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: LumeTypography.headingFamily,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  role.description,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFFF8EAFF), fontSize: 11, height: 1.35, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  "OBJECTIVE: ${role.summary}",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFFFFB800), fontSize: 10, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHiddenContent() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/mafia_banner.jpg', fit: BoxFit.cover),
+        Container(color: Colors.black.withOpacity(0.95)),
+        Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  return Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFE11D48).withOpacity(0.08 + _pulseController.value * 0.08),
+                      border: Border.all(
+                        color: const Color(0xFFE11D48).withOpacity(0.15 + _pulseController.value * 0.22),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: child,
+                  );
+                },
+                child: const Icon(Icons.fingerprint_rounded, color: Color(0xFFE11D48), size: 48),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                "HOLD TO UNLOCK CHANNEL",
+                style: TextStyle(color: Color(0xFFE11D48), fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 2),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                "Fingerprint fills, character artwork sharpens, and card emerges from darkness.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 11, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }

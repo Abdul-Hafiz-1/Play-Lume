@@ -1,72 +1,176 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../logic/mafia_engine.dart';
-import '../../core/theme.dart';
 import '../../core/navigation.dart';
+import '../../core/theme/lume_typography.dart';
+import 'mafia_noir_widgets.dart';
 
 class MafiaResultScreen extends StatelessWidget {
-  final String winner; // "MAFIA", "TOWN", or "JESTER"
+  final String winner;
   final MafiaSession session;
 
   const MafiaResultScreen({
-    super.key, 
-    required this.winner, 
-    required this.session
+    super.key,
+    required this.winner,
+    required this.session,
   });
+
+  static const List<String> _emojiPool = [
+    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
+    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
+  ];
+
+  String _getEmojiForIndex(int index) {
+    return _emojiPool[index % _emojiPool.length];
+  }
 
   @override
   Widget build(BuildContext context) {
     final Color themeColor = _getThemeColor();
-    final String bgImage = _getBackgroundImage();
     final String victorySubtitle = _getSubtitle();
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          // 💎 1. THE CINEMATIC BACKGROUND
-          Positioned.fill(
-            child: Image.asset(
-              'assets/$bgImage',
-              fit: BoxFit.cover,
-              color: Colors.black.withOpacity(0.6),
-              colorBlendMode: BlendMode.darken,
-              errorBuilder: (context, error, stackTrace) => Container(color: Colors.black),
-            ),
-          ),
+    String victoryVisual = 'assets/town_win.jpg';
+    if (winner == "MAFIA") {
+      victoryVisual = 'assets/mafia_win.jpg';
+    } else if (winner == "JESTER") {
+      victoryVisual = 'assets/jester_win.jpg';
+    }
 
-          // 💎 2. VIGNETTE OVERLAY
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  colors: [Colors.transparent, Colors.black.withOpacity(0.8)],
-                  stops: const [0.4, 1.0],
-                ),
+    return Scaffold(
+      backgroundColor: const Color(0xFF0C0214),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Full-screen winning team's illustration
+          Image.asset(
+            victoryVisual,
+            fit: BoxFit.cover,
+          ),
+          // Dark vignette overlay with gold highlights
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x33000000),
+                  Color(0xBB0C0214),
+                  Color(0xFA0C0214),
+                  Color(0xFF0C0214),
+                ],
+                stops: [0.0, 0.4, 0.8, 1.0],
               ),
             ),
           ),
+          const FloatingParticlesOverlay(color: Color(0xFFFFB800)),
 
           SafeArea(
-            child: Column(
-              children: [
-                const SizedBox(height: 60),
-                
-                // 💎 3. VICTORY HEADER
-                _buildVictoryHeader(themeColor, victorySubtitle),
+            child: Padding(
+              padding: const EdgeInsets.all(20.0),
+              child: Column(
+                children: [
+                  const Spacer(),
+                  // Grand Victory Title
+                  Text(
+                    "$winner WINS",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: themeColor,
+                      fontSize: 40,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                      fontFamily: LumeTypography.headingFamily,
+                      shadows: [
+                        Shadow(color: themeColor.withOpacity(0.4), blurRadius: 16),
+                        Shadow(color: Colors.black.withOpacity(0.8), offset: const Offset(0, 4)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    victorySubtitle.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFFC9A8D9),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.5,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
 
-                const SizedBox(height: 40),
+                  // Floating overlay listing survivors & side victories
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: const Color(0x9911051D), // Translucent card
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: themeColor.withOpacity(0.25), width: 1.2),
+                      ),
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              "SURVIVORS ROSTER",
+                              style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5),
+                            ),
+                            const SizedBox(height: 10),
+                            ...session.survivors.map((p) {
+                              final pIndex = session.allPlayers.indexOf(p);
+                              final emoji = _getEmojiForIndex(pIndex);
+                              final role = MafiaRole.getRole(session.roles[p]!);
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Row(
+                                  children: [
+                                    Text(emoji, style: const TextStyle(fontSize: 14)),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      p.toUpperCase(),
+                                      style: const TextStyle(color: Color(0xFFF8EAFF), fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      role.name.toUpperCase(),
+                                      style: TextStyle(color: role.accentColor, fontSize: 11, fontWeight: FontWeight.w900),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                            
+                            // Side Victories
+                            if (session.jesterWinners.isNotEmpty || session.collectorWinners.isNotEmpty) ...[
+                              const SizedBox(height: 16),
+                              const Divider(color: Color(0x33C9A8D9)),
+                              const SizedBox(height: 8),
+                              const Text(
+                                "SIDE VICTORIES",
+                                style: TextStyle(color: Color(0xFFFFB800), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5),
+                              ),
+                              const SizedBox(height: 8),
+                              ...session.jesterWinners.map((p) => _buildSideRow(p, "Jester Voted Out")),
+                              ...session.collectorWinners.map((p) => _buildSideRow(p, "Collector Guessed 3 Roles")),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
 
-                // 💎 4. FINAL ROSTER (Scrollable Glass Card)
-                Expanded(child: _buildFinalDossier(themeColor)),
-
-                const SizedBox(height: 30),
-
-                // 💎 5. ACTION BUTTON
-                _buildReturnButton(context, themeColor),
-                
-                const SizedBox(height: 40),
-              ],
+                  const Spacer(),
+                  MafiaPrimaryButton(
+                    label: "BACK TO LOBBY",
+                    onPressed: () => AppNavigation.goHome(context),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ),
             ),
           ),
         ],
@@ -74,189 +178,38 @@ class MafiaResultScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildVictoryHeader(Color themeColor, String subtitle) {
-    return Column(
-      children: [
-        const Text(
-          "SESSION TERMINATED",
-          style: TextStyle(
-            color: Colors.white24,
-            letterSpacing: 8,
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 15),
-        Text(
-          "$winner VICTORY",
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 48,
-            fontWeight: FontWeight.w900,
-            color: themeColor,
-            letterSpacing: 4,
-            shadows: [
-              Shadow(color: themeColor.withOpacity(0.5), blurRadius: 40),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Text(
-            subtitle.toUpperCase(),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white38,
-              fontSize: 12,
-              letterSpacing: 2,
-              height: 1.5,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFinalDossier(Color themeColor) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 30),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(30),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: const EdgeInsets.all(25),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.03),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text("FINAL ROSTER", 
-                      style: TextStyle(color: Colors.white24, fontSize: 10, letterSpacing: 4)),
-                    Icon(Icons.folder_shared_outlined, color: themeColor.withOpacity(0.5), size: 16),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Expanded(
-                  child: ListView.separated(
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: session.allPlayers.length,
-                    separatorBuilder: (context, index) => const Divider(color: Colors.white10, height: 20),
-                    itemBuilder: (context, index) {
-                      String name = session.allPlayers[index];
-                      String role = session.roles[name]!;
-                      bool isDead = session.deceased.contains(name);
-                      
-                      return Row(
-                        children: [
-                          Container(
-                            width: 4,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: isDead ? Colors.white10 : _getRoleColor(role),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          const SizedBox(width: 15),
-                          Expanded(
-                            child: Text(
-                              name.toUpperCase(),
-                              style: TextStyle(
-                                color: isDead ? Colors.white24 : Colors.white,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1,
-                                decoration: isDead ? TextDecoration.lineThrough : null,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            role,
-                            style: TextStyle(
-                              color: isDead ? Colors.white10 : _getRoleColor(role).withOpacity(0.7),
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+  Widget _buildSideRow(String name, String desc) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(name.toUpperCase(), style: const TextStyle(color: Color(0xFFF8EAFF), fontWeight: FontWeight.bold, fontSize: 12)),
+          Text(desc, style: const TextStyle(color: Color(0xFFFFB800), fontSize: 11, fontWeight: FontWeight.w800)),
+        ],
       ),
     );
   }
-
-  Widget _buildReturnButton(BuildContext context, Color themeColor) {
-    return GestureDetector(
-      onTap: () => AppNavigation.goHome(context),
-      child: Container(
-        width: 280,
-        height: 60,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: themeColor.withOpacity(0.3)),
-          gradient: LinearGradient(
-            colors: [themeColor.withOpacity(0.1), Colors.transparent],
-          ),
-        ),
-        child: const Center(
-          child: Text(
-            "BACK TO LOBBY",
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 4,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --- LOGIC HELPERS ---
 
   Color _getThemeColor() {
     switch (winner) {
-      case "MAFIA": return const Color(0xFFEF4444);
-      case "TOWN": return const Color(0xFF10B981);
-      case "JESTER": return const Color(0xFFF59E0B);
-      default: return Colors.white;
-    }
-  }
-
-  String _getBackgroundImage() {
-    switch (winner) {
-      case "MAFIA": return "mafia_win.jpg";
-      case "TOWN": return "town_win.jpg";
-      default: return "jester_win.jpg";
+      case "MAFIA":
+        return const Color(0xFFE11D48);
+      case "TOWN":
+        return const Color(0xFF10B981);
+      default:
+        return const Color(0xFFEC4899);
     }
   }
 
   String _getSubtitle() {
     switch (winner) {
-      case "MAFIA": return "The shadows have consumed the village.\nOrder is dead.";
-      case "TOWN": return "The fog clears at last.\nPeace is restored to the valley.";
-      default: return "The world is a stage,\nand you were all just puppets.";
+      case "MAFIA":
+        return "The shadows have consumed the town.\nOrder is dead.";
+      case "TOWN":
+        return "The fog clears at last.\nPeace is restored to the valley.";
+      default:
+        return "The Jester fooled the town.\nChaos reigns supreme.";
     }
-  }
-
-  Color _getRoleColor(String role) {
-    if (role == "MAFIA") return const Color(0xFFEF4444);
-    if (role == "DOCTOR") return const Color(0xFF3B82F6);
-    if (role == "DETECTIVE") return const Color(0xFF06B6D4);
-    if (role == "JESTER") return const Color(0xFFA855F7);
-    return Colors.white54;
   }
 }
