@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/theme/lume_typography.dart';
+import '../../widgets/animations/lume_bouncy.dart';
 
 class Particle {
   double x;
@@ -444,9 +445,8 @@ class MafiaPrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = onPressed != null;
 
-    return InkWell(
+    return LumeBouncy(
       onTap: onPressed,
-      borderRadius: BorderRadius.circular(999),
       child: Container(
         height: 56,
         width: double.infinity,
@@ -509,9 +509,8 @@ class MafiaSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return LumeBouncy(
       onTap: onPressed,
-      borderRadius: BorderRadius.circular(999),
       child: Container(
         height: 52,
         width: double.infinity,

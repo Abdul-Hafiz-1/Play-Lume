@@ -1,15 +1,18 @@
-import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/lume_design.dart' hide LumeButton;
+import '../../core/lume_avatars.dart';
+import '../../core/recently_played_service.dart';
 import '../../core/theme/lume_colors.dart';
 import '../../core/theme/lume_typography.dart';
-import '../../core/recently_played_service.dart';
 import '../../models/game_model.dart';
+import '../../widgets/animations/lume_bouncy.dart';
 import 'game_briefing_screen.dart';
+import 'nickname_screen.dart';
+import 'pass_and_play_setup_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String nickname;
@@ -21,29 +24,70 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0; // 0: Home, 1: Games, 2: Table, 3: Settings
+  int _currentIndex = 0; // 0: Home, 1: Games, 2: Settings
+  late String _currentNickname;
 
   // Shared Filter State
   String _searchQuery = "";
   String? _selectedPlayerFilter; // '2-4', '5-8', '9+'
   String? _selectedVibeFilter; // 'Funny', 'Suspense', 'Brainy', 'Family', 'Chaotic'
 
+  // Settings State
+  bool _hapticsEnabled = true;
+  bool _soundEnabled = true;
+
   final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    _currentNickname = widget.nickname;
     RecentlyPlayedService().loadRecentGames();
+    _loadPreferences();
   }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _currentNickname = prefs.getString('nickname') ?? widget.nickname;
+      _hapticsEnabled = prefs.getBool('pref_haptics') ?? true;
+      _soundEnabled = prefs.getBool('pref_sound') ?? true;
+    });
+  }
+
+  Future<void> _updateNickname(String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('nickname', trimmed);
+    setState(() {
+      _currentNickname = trimmed;
+    });
+  }
+
+  Future<void> _toggleHaptics(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pref_haptics', value);
+    setState(() => _hapticsEnabled = value);
+    if (value) HapticFeedback.mediumImpact();
+  }
+
+  Future<void> _toggleSound(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pref_sound', value);
+    setState(() => _soundEnabled = value);
+  }
+
   void _changeTab(int index) {
+    if (_hapticsEnabled) HapticFeedback.selectionClick();
     setState(() {
       _currentIndex = index;
     });
     if (index == 0) {
-      debugPrint('RecentlyPlayed: Home tab became active, refreshing list...');
       RecentlyPlayedService().loadRecentGames();
     }
   }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -91,16 +135,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (filtered.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No games match your active filters!'),
-          backgroundColor: Color(0xFF2F0C7A),
+        SnackBar(
+          content: const Text('No games match your active filters!'),
+          backgroundColor: LumeColors.surfaceElevated,
         ),
       );
       return;
     }
 
     final randomGame = (filtered..shuffle()).first;
-    HapticFeedback.mediumImpact();
+    if (_hapticsEnabled) HapticFeedback.mediumImpact();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -110,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _createRemoteRoom() {
-    HapticFeedback.mediumImpact();
+    if (_hapticsEnabled) HapticFeedback.mediumImpact();
     final code = (10000000 + (DateTime.now().millisecondsSinceEpoch % 90000000)).toString();
     Navigator.pushNamed(
       context,
@@ -120,54 +164,67 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showJoinCommsDialog() {
-    HapticFeedback.selectionClick();
+    if (_hapticsEnabled) HapticFeedback.selectionClick();
     final codeController = TextEditingController();
     showDialog(
       context: context,
       builder: (context) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: AlertDialog(
-          backgroundColor: const Color(0xFFF2E6FF),
+          backgroundColor: LumeColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: Colors.white, width: 1.5),
+            side: BorderSide(color: LumeColors.borderAccent, width: 1.2),
           ),
-          title: const Text(
-            'Join remote room',
+          title: Text(
+            'Join Remote Room',
             style: TextStyle(
-              color: Color(0xFF2F0C7A),
+              color: LumeColors.textPrimary,
               fontWeight: FontWeight.w900,
+              fontFamily: LumeTypography.headingFamily,
             ),
           ),
           content: TextField(
             controller: codeController,
             keyboardType: TextInputType.number,
-            style: const TextStyle(
-              color: Color(0xFF2F0C7A),
+            style: TextStyle(
+              color: LumeColors.textPrimary,
               letterSpacing: 3,
               fontWeight: FontWeight.w800,
+              fontFamily: LumeTypography.monoFamily,
             ),
             decoration: InputDecoration(
-              labelText: '8 digit code',
-              labelStyle: TextStyle(color: const Color(0xFF2F0C7A).withOpacity(0.56)),
+              labelText: '8-Digit Code',
+              labelStyle: TextStyle(color: LumeColors.textSecondary),
               hintText: '0000 0000',
-              hintStyle: TextStyle(color: const Color(0xFF2F0C7A).withOpacity(0.24)),
+              hintStyle: TextStyle(color: LumeColors.textMuted),
+              filled: true,
+              fillColor: LumeColors.surfaceElevated,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF7A4CC2)),
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: LumeColors.borderSubtle),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: LumeColors.borderSubtle),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: LumeColors.primaryViolet, width: 1.5),
               ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(color: Color(0xFF7A4CC2))),
+              child: Text('Cancel', style: TextStyle(color: LumeColors.textSecondary)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2F0C7A),
+                backgroundColor: LumeColors.primaryViolet,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               ),
               onPressed: () {
                 final code = codeController.text.replaceAll(' ', '');
@@ -180,8 +237,220 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 }
               },
-              child: const Text('Join'),
+              child: const Text('Join Room', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showStartTableSheet() {
+    if (_hapticsEnabled) HapticFeedback.mediumImpact();
+    final featuredGame = games.firstWhere((g) => g.id == 'mafia', orElse: () => games.first);
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+            decoration: BoxDecoration(
+              color: LumeColors.surfaceElevated,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+              border: Border.all(color: LumeColors.borderAccent, width: 1.2),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Drag Handle
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: LumeColors.textMuted.withOpacity(0.5),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Sheet Header
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: LumeColors.primaryViolet.withOpacity(0.18),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.table_restaurant_rounded, color: LumeColors.primaryViolet, size: 24),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Start Game Night',
+                              style: TextStyle(
+                                fontFamily: LumeTypography.headingFamily,
+                                color: LumeColors.textPrimary,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              'Choose how your party connects',
+                              style: TextStyle(
+                                color: LumeColors.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Option 1: Pass & Play Setup
+                  _buildStartOptionTile(
+                    icon: Icons.phone_android_rounded,
+                    title: 'Pass & Play (Same Room)',
+                    subtitle: 'Pass one phone around the circle. Great for Mafia & party games.',
+                    badge: 'Local',
+                    badgeColor: LumeColors.primaryViolet,
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => PassAndPlaySetupScreen(game: featuredGame),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Option 2: Host Remote Online Room
+                  _buildStartOptionTile(
+                    icon: Icons.wifi_rounded,
+                    title: 'Host Online Room',
+                    subtitle: 'Generate an 8-digit code with live audio chat for remote friends.',
+                    badge: 'Online Voice',
+                    badgeColor: LumeColors.softLavender,
+                    onTap: () {
+                      Navigator.pop(context);
+                      _createRemoteRoom();
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Option 3: Join Remote Room
+                  _buildStartOptionTile(
+                    icon: Icons.login_rounded,
+                    title: 'Join Existing Room',
+                    subtitle: 'Enter an 8-digit code from your host to enter their table.',
+                    badge: 'Join',
+                    badgeColor: LumeColors.textSecondary,
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showJoinCommsDialog();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStartOptionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String badge,
+    required Color badgeColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: LumeColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: LumeColors.borderSubtle, width: 1.0),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: LumeColors.surfaceElevated,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: LumeColors.primaryViolet, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: LumeColors.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: badgeColor.withOpacity(0.16),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          badge,
+                          style: TextStyle(
+                            color: badgeColor,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: LumeColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, color: LumeColors.textMuted, size: 14),
           ],
         ),
       ),
@@ -191,27 +460,28 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: LumeColors.background,
       body: Stack(
         children: [
-          // 1. Full-page base background gradient
+          // 1. Unified Dark Background Canvas
           Positioned.fill(
-            child: _LumeLightBackground(
+            child: _LumeDarkBackground(
               child: const SizedBox.shrink(),
             ),
           ),
 
-          // 2. Full-bleed tab content IndexedStack (NO global SafeArea and NO global maxWidth!)
+          // 2. Full-bleed tab content IndexedStack
           Positioned.fill(
             child: IndexedStack(
               index: _currentIndex,
               children: [
                 _HomeTabContent(
-                  nickname: widget.nickname,
+                  nickname: _currentNickname,
                   selectedPlayerFilter: _selectedPlayerFilter,
                   selectedVibeFilter: _selectedVibeFilter,
                   onPlayerFilterSelected: (val) => setState(() => _selectedPlayerFilter = val),
                   onVibeFilterSelected: (val) => setState(() => _selectedVibeFilter = val),
-                  onStartTable: () => _changeTab(2),
+                  onStartTable: _showStartTableSheet,
                   onRandomGame: _playRandomGame,
                   onSeeAllGames: () => _changeTab(1),
                   matchesPlayerFilter: _matchesPlayerFilter,
@@ -247,21 +517,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 SafeArea(
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 820),
-                      child: _ComingSoonTabContent(
-                        type: _ComingSoonType.table,
-                        onBackHome: () => _changeTab(0),
-                      ),
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 820),
-                      child: _ComingSoonTabContent(
-                        type: _ComingSoonType.settings,
-                        onBackHome: () => _changeTab(0),
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: _SettingsTabContent(
+                        nickname: _currentNickname,
+                        hapticsEnabled: _hapticsEnabled,
+                        soundEnabled: _soundEnabled,
+                        onUpdateNickname: _updateNickname,
+                        onToggleHaptics: _toggleHaptics,
+                        onToggleSound: _toggleSound,
+                        onSwitchUser: () {
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (context) => const NicknameScreen()),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -272,27 +541,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
           // 3. Floating responsive bottom navigation bar
           _buildBottomNav(context),
-
-          // 4. Proof marker
-          const Positioned(
-            bottom: 4,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Opacity(
-                opacity: 0.35,
-                child: Text(
-                  'Home UI v2 active',
-                  style: TextStyle(
-                    color: Color(0xFF7A4CC2),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -311,20 +559,20 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(32),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xDDEAD7FF), // Frosted lavender fill
+              color: LumeColors.backgroundElevated.withOpacity(0.85),
               borderRadius: BorderRadius.circular(32),
               border: Border.all(
-                color: const Color(0x66FFFFFF), // Subtle border
+                color: LumeColors.borderAccent,
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0x1F2F0C7A), // Soft purple shadow, low opacity
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
+                  color: Colors.black.withOpacity(0.40),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),
@@ -333,8 +581,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 _buildNavItem(0, Icons.home_rounded, 'Home'),
                 _buildNavItem(1, Icons.sports_esports_rounded, 'Games'),
-                _buildNavItem(2, Icons.people_rounded, 'Table'),
-                _buildNavItem(3, Icons.settings_rounded, 'Settings'),
+                _buildNavItem(2, Icons.tune_rounded, 'Settings'),
               ],
             ),
           ),
@@ -349,7 +596,7 @@ class _HomeScreenState extends State<HomeScreen> {
         right: 0,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 580),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: sideMargin),
               child: navContent,
@@ -369,31 +616,36 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildNavItem(int index, IconData icon, String label) {
     final isActive = _currentIndex == index;
-    final color = isActive ? const Color(0xFF2F0C7A) : const Color(0xFF8B5BD6);
+    final color = isActive ? LumeColors.textPrimary : LumeColors.textMuted;
     return InkWell(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        _changeTab(index);
-      },
+      onTap: () => _changeTab(index),
       borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         decoration: BoxDecoration(
-          color: isActive ? const Color(0xEEF5EAFF) : Colors.transparent,
+          color: isActive ? LumeColors.primaryViolet.withOpacity(0.22) : Colors.transparent,
           borderRadius: BorderRadius.circular(24),
+          border: isActive
+              ? Border.all(color: LumeColors.primaryViolet.withOpacity(0.4), width: 1.0)
+              : Border.all(color: Colors.transparent),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 20),
+            Icon(
+              icon,
+              color: isActive ? LumeColors.primaryViolet : LumeColors.textMuted,
+              size: 20,
+            ),
             if (isActive) ...[
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Text(
                 label,
                 style: TextStyle(
                   color: color,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
                   fontFamily: LumeTypography.bodyFamily,
                 ),
               ),
@@ -405,42 +657,41 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-
-
-class _LumeLightBackground extends StatelessWidget {
+/// Unified background with subtle atmospheric ambient gradients
+class _LumeDarkBackground extends StatelessWidget {
   final Widget child;
 
-  const _LumeLightBackground({required this.child});
+  const _LumeDarkBackground({required this.child});
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFFF1E6FF),
-            Color(0xFFE4CBFF),
-            Color(0xFFD5BAFF),
-          ],
-          stops: [0.0, 0.38, 1.0],
-        ),
+      decoration: BoxDecoration(
+        color: isDark ? LumeColors.background : const Color(0xFFFBF7FD),
+        gradient: isDark
+            ? LumeColors.darkBackgroundGradient()
+            : LumeColors.playfulBackgroundGradient(),
       ),
       child: Stack(
         children: [
-          // Subtle overlay for readability
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withOpacity(0.03),
-                    Colors.white.withOpacity(0.00),
-                    Colors.deepPurple.withOpacity(0.04),
-                  ],
+          // Ambient soft glow in upper right
+          Positioned(
+            top: -120,
+            right: -80,
+            child: IgnorePointer(
+              child: Container(
+                width: 380,
+                height: 380,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      (isDark ? LumeColors.primaryViolet : LumeColors.partyPink)
+                          .withOpacity(isDark ? 0.08 : 0.15),
+                      Colors.transparent,
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -475,9 +726,11 @@ class _HomeHeroSection extends StatelessWidget {
         ? 'assets/images/home/MobHome.png'
         : 'assets/images/home/DekHome.png';
 
-    // Content padding (reduced slightly to prevent bottom action buttons clipping)
-    final double topPadding = isDesktop ? 70.0 : 50.0;
-    final double leftPadding = isDesktop ? 108.0 : 22.0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fadeBaseColor = isDark ? LumeColors.background : const Color(0xFFFBF7FD);
+
+    final double topPadding = isDesktop ? 64.0 : 44.0;
+    final double leftPadding = isDesktop ? 96.0 : 22.0;
     final double rightPadding = isDesktop ? 48.0 : 22.0;
 
     return SizedBox(
@@ -486,14 +739,14 @@ class _HomeHeroSection extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Responsive background image (fully static, zero scroll-based opacity)
+          // 1. Hero Artwork
           Image.asset(
             assetPath,
             fit: BoxFit.cover,
             alignment: isDesktop ? Alignment.center : Alignment.topCenter,
           ),
 
-          // 2. Static bottom blending gradient (visually melts image into Color(0xFFF1E6FF) page background)
+          // 2. Seamless fade into background
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(
@@ -504,20 +757,19 @@ class _HomeHeroSection extends StatelessWidget {
                     colors: [
                       Colors.transparent,
                       Colors.transparent,
-                      const Color(0xFFF1E6FF).withOpacity(0.10),
-                      const Color(0xFFF1E6FF).withOpacity(0.28),
-                      const Color(0xFFF1E6FF).withOpacity(0.50),
-                      const Color(0xFFF1E6FF).withOpacity(0.78),
-                      const Color(0xFFF1E6FF),
+                      fadeBaseColor.withOpacity(0.15),
+                      fadeBaseColor.withOpacity(0.50),
+                      fadeBaseColor.withOpacity(0.85),
+                      fadeBaseColor,
                     ],
-                    stops: const [0.0, 0.42, 0.58, 0.72, 0.84, 0.93, 1.0],
+                    stops: const [0.0, 0.40, 0.60, 0.78, 0.90, 1.0],
                   ),
                 ),
               ),
             ),
           ),
 
-          // 3. Static readability overlay on the left side only
+          // 3. Readability gradient for headline text
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(
@@ -526,18 +778,18 @@ class _HomeHeroSection extends StatelessWidget {
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: [
-                      Colors.white.withOpacity(0.22),
-                      Colors.white.withOpacity(0.08),
+                      (isDark ? LumeColors.background : Colors.white).withOpacity(isDark ? 0.65 : 0.85),
+                      (isDark ? LumeColors.background : Colors.white).withOpacity(isDark ? 0.30 : 0.45),
                       Colors.transparent,
                     ],
-                    stops: const [0.0, 0.35, 0.75],
+                    stops: const [0.0, 0.45, 0.85],
                   ),
                 ),
               ),
             ),
           ),
 
-          // 4. Hero UI Content on top (constrained to 560px max width on desktop)
+          // 4. Hero UI Content
           Align(
             alignment: Alignment.topLeft,
             child: SafeArea(
@@ -550,72 +802,72 @@ class _HomeHeroSection extends StatelessWidget {
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: isDesktop ? 560.0 : double.infinity,
+                    maxWidth: isDesktop ? 580.0 : double.infinity,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Play Lume logo
+                      // Play Lume Logo
                       Image.asset(
                         'assets/images/lume_logo.png',
-                        height: 82,
+                        height: 74,
                         fit: BoxFit.contain,
-                        errorBuilder: (c, e, s) => const Text(
-                          'LUME',
+                        errorBuilder: (c, e, s) => Text(
+                          'PLAY LUME',
                           style: TextStyle(
-                            color: Color(0xFF2F0C7A),
-                            fontSize: 28,
+                            fontFamily: LumeTypography.headingFamily,
+                            color: LumeColors.textPrimary,
+                            fontSize: 26,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
+                            letterSpacing: 2.5,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
 
                       // Greeting
                       Row(
                         children: [
                           Text(
                             'Hey $nickname ',
-                            style: const TextStyle(
-                              color: Color(0xFF2F0C7A),
+                            style: TextStyle(
+                              fontFamily: LumeTypography.bodyFamily,
+                              color: isDark ? LumeColors.softLavender : LumeColors.royalPlum,
                               fontSize: 18,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const Text(
-                            '👋',
-                            style: TextStyle(fontSize: 20),
-                          ),
+                          const Text('👋', style: TextStyle(fontSize: 20)),
                         ],
                       ),
                       const SizedBox(height: 8),
 
                       // Heading
-                      const Text(
+                      Text(
                         'Ready for game night?',
                         style: TextStyle(
                           fontFamily: LumeTypography.headingFamily,
-                          color: Color(0xFF2F0C7A),
-                          fontSize: 38,
+                          color: isDark ? LumeColors.textPrimary : LumeColors.partyTextDark,
+                          fontSize: isDesktop ? 40 : 34,
                           fontWeight: FontWeight.w900,
                           height: 1.1,
+                          letterSpacing: -0.8,
                         ),
                       ),
                       const SizedBox(height: 28),
 
-                      // Action buttons
+                      // Action Buttons
                       LayoutBuilder(
                         builder: (context, buttonConstraints) {
-                          if (isDesktop || buttonConstraints.maxWidth >= 450) {
+                          if (isDesktop || buttonConstraints.maxWidth >= 460) {
                             return Row(
                               children: [
                                 SizedBox(
                                   width: 220,
                                   child: _buildStartTableButton(onStartTable),
                                 ),
-                                const SizedBox(width: 20),
+                                const SizedBox(width: 16),
                                 SizedBox(
                                   width: 220,
                                   child: _buildRandomGameButton(onRandomGame),
@@ -623,17 +875,17 @@ class _HomeHeroSection extends StatelessWidget {
                               ],
                             );
                           } else {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildStartTableButton(onStartTable),
-                              const SizedBox(height: 12),
-                              _buildRandomGameButton(onRandomGame),
-                            ],
-                          );
-                        }
-                      },
-                    ),
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildStartTableButton(onStartTable),
+                                const SizedBox(height: 12),
+                                _buildRandomGameButton(onRandomGame),
+                              ],
+                            );
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -646,23 +898,23 @@ class _HomeHeroSection extends StatelessWidget {
   }
 
   Widget _buildStartTableButton(VoidCallback onTap) {
-    return InkWell(
+    return LumeBouncy(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
       child: Container(
-        height: 84,
+        height: 82,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFFFFE054), Color(0xFFFFC107)],
+            colors: [LumeColors.electricYellow, LumeColors.partyYellow],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withOpacity(0.50), width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFFFC107).withOpacity(0.35),
-              blurRadius: 16,
+              color: LumeColors.yellowGlow.withOpacity(0.38),
+              blurRadius: 18,
               offset: const Offset(0, 6),
             ),
           ],
@@ -670,12 +922,12 @@ class _HomeHeroSection extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.08),
+                color: LumeColors.partyTextDark.withOpacity(0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.people_alt_rounded, color: Color(0xFF4A166C), size: 24),
+              child: const Icon(Icons.table_restaurant_rounded, color: LumeColors.partyTextDark, size: 22),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -686,17 +938,18 @@ class _HomeHeroSection extends StatelessWidget {
                   Text(
                     'Start a Table',
                     style: TextStyle(
-                      color: Color(0xFF4A166C),
+                      color: LumeColors.partyTextDark,
                       fontWeight: FontWeight.w900,
                       fontSize: 16,
+                      letterSpacing: -0.2,
                     ),
                   ),
                   SizedBox(height: 3),
                   Text(
-                    'Invite friends & play',
+                    'Local or Remote play',
                     style: TextStyle(
-                      color: Color(0xFF6F3F96),
-                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF3B2A10),
+                      fontWeight: FontWeight.w700,
                       fontSize: 11,
                     ),
                   ),
@@ -710,49 +963,56 @@ class _HomeHeroSection extends StatelessWidget {
   }
 
   Widget _buildRandomGameButton(VoidCallback onTap) {
-    return InkWell(
+    return LumeBouncy(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
       child: Container(
-        height: 84,
+        height: 82,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.35),
-          borderRadius: BorderRadius.circular(24),
+          color: LumeColors.surfaceElevated.withOpacity(0.75),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: Colors.white.withOpacity(0.60),
-            width: 1.5,
+            color: LumeColors.borderSubtle,
+            width: 1.2,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.25),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: const Color(0xFF2F0C7A).withOpacity(0.08),
+                color: LumeColors.primaryViolet.withOpacity(0.16),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.casino_rounded, color: Color(0xFF2F0C7A), size: 24),
+              child: Icon(Icons.casino_rounded, color: LumeColors.primaryViolet, size: 22),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'Random Game',
                     style: TextStyle(
-                      color: Color(0xFF2F0C7A),
+                      color: LumeColors.textPrimary,
                       fontWeight: FontWeight.w900,
                       fontSize: 16,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                  SizedBox(height: 3),
+                  const SizedBox(height: 3),
                   Text(
                     'Surprise me!',
                     style: TextStyle(
-                      color: Color(0xFF7A4CC2),
+                      color: LumeColors.textSecondary,
                       fontWeight: FontWeight.w600,
                       fontSize: 11,
                     ),
@@ -780,27 +1040,20 @@ class _FeaturedGameCard extends StatelessWidget {
     final horizontalMargin = isDesktop ? 64.0 : 20.0;
 
     return Container(
-      margin: EdgeInsets.fromLTRB(
-        horizontalMargin,
-        0.0,
-        horizontalMargin,
-        32,
-      ),
-      constraints: const BoxConstraints(
-        maxWidth: 1040,
-      ),
+      margin: EdgeInsets.fromLTRB(horizontalMargin, 0.0, horizontalMargin, 32),
+      constraints: const BoxConstraints(maxWidth: 1040),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E0638),
+        color: LumeColors.surfaceElevated,
         borderRadius: BorderRadius.circular(32),
         border: Border.all(
-          color: const Color(0xFFE91E63).withOpacity(0.25),
-          width: 1.0,
+          color: LumeColors.borderAccent,
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0x332B0B45),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: Colors.black.withOpacity(0.40),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
@@ -810,7 +1063,6 @@ class _FeaturedGameCard extends StatelessWidget {
           builder: (context, constraints) {
             final cardWidth = constraints.maxWidth;
 
-            // Determine aspect ratio and layout parameters based on cardWidth
             double aspectRatio;
             double padding;
             double titleFontSize;
@@ -819,28 +1071,25 @@ class _FeaturedGameCard extends StatelessWidget {
             double spaceBetween;
 
             if (cardWidth >= 800) {
-              // Desktop: wide cinematic banner
               aspectRatio = 3.0;
               padding = 32.0;
-              titleFontSize = 28.0;
-              descFontSize = 14.0;
-              textWidthFactor = 0.42;
+              titleFontSize = 30.0;
+              descFontSize = 14.5;
+              textWidthFactor = 0.44;
               spaceBetween = 12.0;
             } else if (cardWidth >= 550) {
-              // Tablet: slightly taller
               aspectRatio = 2.3;
               padding = 24.0;
               titleFontSize = 24.0;
-              descFontSize = 12.5;
-              textWidthFactor = 0.50;
+              descFontSize = 13.0;
+              textWidthFactor = 0.52;
               spaceBetween = 10.0;
             } else {
-              // Mobile: still wide but not too tall
               aspectRatio = 1.75;
-              padding = 16.0;
-              titleFontSize = 18.0;
-              descFontSize = 11.0;
-              textWidthFactor = 0.65;
+              padding = 18.0;
+              titleFontSize = 20.0;
+              descFontSize = 11.5;
+              textWidthFactor = 0.68;
               spaceBetween = 8.0;
             }
 
@@ -848,7 +1097,7 @@ class _FeaturedGameCard extends StatelessWidget {
               aspectRatio: aspectRatio,
               child: Stack(
                 children: [
-                  // 1. Full background image cropped responsively
+                  // Artwork
                   Positioned.fill(
                     child: Image.asset(
                       'assets/mafia_banner.jpg',
@@ -858,43 +1107,26 @@ class _FeaturedGameCard extends StatelessWidget {
                     ),
                   ),
 
-                  // 2. Readability gradient overlay
+                  // Vignette overlay
                   Positioned.fill(
                     child: DecoratedBox(
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
-                          stops: [0.0, 0.45, 0.75, 1.0],
+                          stops: const [0.0, 0.45, 0.78, 1.0],
                           colors: [
-                            Color(0xF31E0638), // mostly opaque on left
-                            Color(0xD91E0638), // semi-transparent
-                            Color(0x662A0A3F), // transparent-ish
-                            Color(0x102A0A3F), // mostly transparent
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // 3. Subtle bottom vignette
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: [0.70, 1.0],
-                          colors: [
+                            LumeColors.surfaceElevated.withOpacity(0.95),
+                            LumeColors.surfaceElevated.withOpacity(0.85),
+                            LumeColors.surfaceElevated.withOpacity(0.40),
                             Colors.transparent,
-                            Color(0x551E0638),
                           ],
                         ),
                       ),
                     ),
                   ),
 
-                  // 4. Content overlaid on top
+                  // Content
                   Positioned.fill(
                     child: Padding(
                       padding: EdgeInsets.all(padding),
@@ -909,29 +1141,29 @@ class _FeaturedGameCard extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    // "Featured Game" Pill
+                                    // Featured Badge
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xAA1E0638),
+                                        color: LumeColors.gold.withOpacity(0.18),
                                         borderRadius: BorderRadius.circular(999),
                                         border: Border.all(
-                                          color: const Color(0x44FFC107),
+                                          color: LumeColors.gold.withOpacity(0.40),
                                           width: 1,
                                         ),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
-                                        children: const [
-                                          Icon(Icons.star_rounded, color: Color(0xFFFFD54F), size: 12),
-                                          SizedBox(width: 4),
+                                        children: [
+                                          Icon(Icons.star_rounded, color: LumeColors.gold, size: 12),
+                                          const SizedBox(width: 4),
                                           Text(
                                             'FEATURED GAME',
                                             style: TextStyle(
-                                              color: Color(0xFFFFD54F),
+                                              color: LumeColors.gold,
                                               fontWeight: FontWeight.w900,
                                               fontSize: 9,
-                                              letterSpacing: 0.5,
+                                              letterSpacing: 0.6,
                                             ),
                                           ),
                                         ],
@@ -944,7 +1176,7 @@ class _FeaturedGameCard extends StatelessWidget {
                                       'Mafia',
                                       style: TextStyle(
                                         fontFamily: LumeTypography.headingFamily,
-                                        color: Colors.white,
+                                        color: LumeColors.textPrimary,
                                         fontSize: titleFontSize,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: -0.5,
@@ -954,11 +1186,11 @@ class _FeaturedGameCard extends StatelessWidget {
 
                                     // Description
                                     Text(
-                                      'Find the hidden mafia before they take over the table.',
+                                      'Find the hidden mafia before they eliminate the townspeople.',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: Colors.white.withOpacity(0.85),
+                                        color: LumeColors.textSecondary,
                                         fontSize: descFontSize,
                                         fontWeight: FontWeight.w500,
                                         height: 1.3,
@@ -966,18 +1198,18 @@ class _FeaturedGameCard extends StatelessWidget {
                                     ),
                                     SizedBox(height: spaceBetween),
 
-                                    // Metadata row
+                                    // Metadata
                                     Text(
                                       '5–16 Players  ·  15 min  ·  Suspense',
                                       style: TextStyle(
-                                        color: Colors.white.withOpacity(0.90),
+                                        color: LumeColors.softLavender,
                                         fontSize: descFontSize - 1.0,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                     SizedBox(height: spaceBetween + 2.0),
 
-                                    // CTA Play Now Button
+                                    // Play Now Button
                                     InkWell(
                                       onTap: onTap,
                                       borderRadius: BorderRadius.circular(999),
@@ -986,15 +1218,13 @@ class _FeaturedGameCard extends StatelessWidget {
                                         padding: const EdgeInsets.symmetric(horizontal: 20),
                                         decoration: BoxDecoration(
                                           gradient: const LinearGradient(
-                                            colors: [Color(0xFFFFE054), Color(0xFFFFC107)],
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
+                                            colors: [LumeColors.primaryViolet, LumeColors.deepViolet],
                                           ),
                                           borderRadius: BorderRadius.circular(999),
                                           boxShadow: [
                                             BoxShadow(
-                                              color: const Color(0xFFFFC107).withOpacity(0.35),
-                                              blurRadius: 10,
+                                              color: LumeColors.primaryViolet.withOpacity(0.35),
+                                              blurRadius: 12,
                                               offset: const Offset(0, 4),
                                             ),
                                           ],
@@ -1005,15 +1235,15 @@ class _FeaturedGameCard extends StatelessWidget {
                                             Text(
                                               'Play Now',
                                               style: TextStyle(
-                                                color: const Color(0xFF4A166C),
+                                                color: Colors.white,
                                                 fontWeight: FontWeight.w900,
                                                 fontSize: cardWidth >= 550 ? 13 : 11,
                                               ),
                                             ),
-                                            const SizedBox(width: 4),
+                                            const SizedBox(width: 6),
                                             Icon(
                                               Icons.arrow_forward_ios_rounded,
-                                              color: const Color(0xFF4A166C),
+                                              color: Colors.white,
                                               size: cardWidth >= 550 ? 10 : 8,
                                             ),
                                           ],
@@ -1086,23 +1316,9 @@ class _HomeTabContentState extends State<_HomeTabContent> {
     final useMobileBg = isMobile || isPortrait;
     final isDesktop = width >= 900;
 
-    // Responsive fixed heights for hero section (increased to ensure buttons are fully visible)
-    double heroHeight;
-    if (isDesktop) {
-      heroHeight = 560.0;
-    } else if (width < 700) {
-      heroHeight = 580.0;
-    } else {
-      heroHeight = 570.0;
-    }
+    double heroHeight = isDesktop ? 560.0 : (width < 700 ? 580.0 : 570.0);
 
-    // Find featured game: Mafia
-    final featuredGame = games.firstWhere(
-      (game) => game.id == 'mafia',
-      orElse: () => games.first,
-    );
-
-    // Curated recommendations (excluding the featured game Mafia to avoid duplicates)
+    final featuredGame = games.firstWhere((game) => game.id == 'mafia', orElse: () => games.first);
     final topPicks = games.where((game) => game.id != 'mafia').toList();
 
     return SingleChildScrollView(
@@ -1111,7 +1327,7 @@ class _HomeTabContentState extends State<_HomeTabContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Full-width top hero image section
+          // 1. Top Hero Section
           _HomeHeroSection(
             height: heroHeight,
             useMobileBg: useMobileBg,
@@ -1120,20 +1336,9 @@ class _HomeTabContentState extends State<_HomeTabContent> {
             onRandomGame: widget.onRandomGame,
           ),
 
-          // 2. Lower section container decorated with a lighter, more elegant vertical gradient
+          // 2. Main Content Surface
           Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFF1E6FF), // EXACT MATCH to new hero fade end color
-                  Color(0xFFE4CBFF),
-                  Color(0xFFD5BAFF),
-                ],
-                stops: [0.0, 0.38, 1.0],
-              ),
-            ),
+            color: LumeColors.background,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1147,7 +1352,6 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                           game: featuredGame,
                           onTap: () async {
                             HapticFeedback.lightImpact();
-                            debugPrint('GAME TAPPED: ${featuredGame.id}');
                             await RecentlyPlayedService().addRecentlyPlayed(featuredGame.id);
                             if (context.mounted) {
                               Navigator.push(
@@ -1156,7 +1360,6 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                                   builder: (context) => GameBriefingScreen(game: featuredGame),
                                 ),
                               ).then((_) {
-                                debugPrint('RecentlyPlayed: Returned to Home from Featured briefing, reloading...');
                                 RecentlyPlayedService().loadRecentGames();
                               });
                             }
@@ -1171,17 +1374,17 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                             child: Container(
                               padding: const EdgeInsets.all(24),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.42),
+                                color: LumeColors.surface,
                                 borderRadius: BorderRadius.circular(32),
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.65),
-                                  width: 1.5,
+                                  color: LumeColors.borderSubtle,
+                                  width: 1.2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0x0C2B0B45),
-                                    blurRadius: 32,
-                                    offset: const Offset(0, 12),
+                                    color: Colors.black.withOpacity(0.35),
+                                    blurRadius: 30,
+                                    offset: const Offset(0, 10),
                                   ),
                                 ],
                               ),
@@ -1202,7 +1405,6 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                     ],
                   ),
                 ),
-                // 3. Clearance bottom spacer for floating bottom nav (compensated for the translate shift)
                 SizedBox(height: isDesktop ? 130.0 : 110.0),
               ],
             ),
@@ -1223,17 +1425,10 @@ class _HomeTabContentState extends State<_HomeTabContent> {
 
         final List<Widget> cards = [];
         for (final recent in recentGames) {
-          // Find matching game from global registry
           final gameIndex = games.indexWhere((g) => g.id == recent.gameId);
-          if (gameIndex == -1) {
-            debugPrint('RecentlyPlayed UI: Skipped non-existent gameId: ${recent.gameId}');
-            continue; // Skip safely
-          }
+          if (gameIndex == -1) continue;
           final game = games[gameIndex];
           final relativeTime = _getRelativeTimeString(recent.lastPlayedAt);
-          
-          debugPrint('RecentlyPlayed UI: Mapped gameId ${recent.gameId} to title "${game.name}"');
-          
           cards.add(_buildRecentGameCard(context, game, relativeTime));
         }
 
@@ -1244,11 +1439,11 @@ class _HomeTabContentState extends State<_HomeTabContent> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Recently Played',
               style: TextStyle(
                 fontFamily: LumeTypography.headingFamily,
-                color: Color(0xFF2F0C7A),
+                color: LumeColors.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
                 letterSpacing: -0.2,
@@ -1276,11 +1471,7 @@ class _HomeTabContentState extends State<_HomeTabContent> {
     if (difference.inMinutes < 60) {
       return 'Played just now';
     } else if (difference.inHours < 24) {
-      if (now.day == dt.day) {
-        return 'Played today';
-      } else {
-        return 'Yesterday';
-      }
+      return now.day == dt.day ? 'Played today' : 'Yesterday';
     } else if (difference.inDays < 2) {
       return 'Yesterday';
     } else if (difference.inDays < 7) {
@@ -1292,12 +1483,12 @@ class _HomeTabContentState extends State<_HomeTabContent> {
 
   Widget _buildRecentGamesEmptyState() {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.20),
-        borderRadius: BorderRadius.circular(24),
+        color: LumeColors.surfaceElevated.withOpacity(0.50),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: Colors.white.withOpacity(0.35),
+          color: LumeColors.borderSubtle,
           width: 1.0,
         ),
       ),
@@ -1306,29 +1497,29 @@ class _HomeTabContentState extends State<_HomeTabContent> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF2F0C7A).withOpacity(0.08),
+              color: LumeColors.primaryViolet.withOpacity(0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.history_rounded, color: Color(0xFF2F0C7A), size: 28),
+            child: Icon(Icons.history_rounded, color: LumeColors.primaryViolet, size: 26),
           ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'No recent games yet',
                   style: TextStyle(
-                    color: Color(0xFF2F0C7A),
+                    color: LumeColors.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Start a game and it will appear here.',
+                  'Start your first game to see it here.',
                   style: TextStyle(
-                    color: const Color(0xFF2F0C7A).withOpacity(0.70),
+                    color: LumeColors.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
@@ -1340,20 +1531,14 @@ class _HomeTabContentState extends State<_HomeTabContent> {
           TextButton(
             onPressed: widget.onSeeAllGames,
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF6F32E2),
+              foregroundColor: LumeColors.textPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              backgroundColor: Colors.white.withOpacity(0.50),
+              backgroundColor: LumeColors.primaryViolet.withOpacity(0.25),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
-            child: const Text(
-              'Explore Games',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-              ),
-            ),
+            child: const Text('Explore', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
           ),
         ],
       ),
@@ -1366,8 +1551,6 @@ class _HomeTabContentState extends State<_HomeTabContent> {
       child: InkWell(
         onTap: () async {
           HapticFeedback.selectionClick();
-          debugPrint('GAME TAPPED: ${game.id}');
-          // Update order by moving it to the front of list
           await RecentlyPlayedService().addRecentlyPlayed(game.id);
           if (context.mounted) {
             Navigator.push(
@@ -1376,33 +1559,24 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                 builder: (context) => GameBriefingScreen(game: game),
               ),
             ).then((_) {
-              debugPrint('RecentlyPlayed: Returned to Home from Recents card briefing, reloading...');
               RecentlyPlayedService().loadRecentGames();
             });
           }
         },
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(22),
         child: Container(
           width: 240,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.38),
-            borderRadius: BorderRadius.circular(24),
+            color: LumeColors.surfaceElevated,
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: Colors.white.withOpacity(0.50),
+              color: LumeColors.borderSubtle,
               width: 1.0,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0x0A2B0B45),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
           child: Row(
             children: [
-              // Artwork Thumbnail
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: SizedBox(
@@ -1412,14 +1586,13 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                     game.imageAsset,
                     fit: BoxFit.cover,
                     errorBuilder: (c, e, s) => Container(
-                      color: const Color(0xFF2F0C7A),
-                      child: const Icon(Icons.videogame_asset_rounded, color: Colors.white),
+                      color: LumeColors.surface,
+                      child: Icon(Icons.sports_esports_rounded, color: LumeColors.primaryViolet),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              // Game Title & Metadata
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1429,8 +1602,8 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                       game.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF2F0C7A),
+                      style: TextStyle(
+                        color: LumeColors.textPrimary,
                         fontWeight: FontWeight.w900,
                         fontSize: 14,
                       ),
@@ -1438,29 +1611,28 @@ class _HomeTabContentState extends State<_HomeTabContent> {
                     const SizedBox(height: 4),
                     Text(
                       lastPlayed,
-                      style: const TextStyle(
-                        color: Color(0xFF6F3F96),
+                      style: TextStyle(
+                        color: LumeColors.textSecondary,
                         fontWeight: FontWeight.w600,
                         fontSize: 11,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    // Optional player count badge
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF2F0C7A).withOpacity(0.06),
+                        color: LumeColors.primaryViolet.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.people_alt_rounded, color: const Color(0xFF2F0C7A).withOpacity(0.60), size: 10),
+                          Icon(Icons.people_alt_rounded, color: LumeColors.primaryViolet, size: 10),
                           const SizedBox(width: 4),
                           Text(
                             '${game.minPlayers}-${game.maxPlayers}',
                             style: TextStyle(
-                              color: const Color(0xFF2F0C7A).withOpacity(0.80),
+                              color: LumeColors.softLavender,
                               fontSize: 9,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1482,11 +1654,11 @@ class _HomeTabContentState extends State<_HomeTabContent> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text(
+        Text(
           'Top Picks for You',
           style: TextStyle(
             fontFamily: LumeTypography.headingFamily,
-            color: Color(0xFF2F0C7A),
+            color: LumeColors.textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w900,
             letterSpacing: -0.2,
@@ -1499,21 +1671,17 @@ class _HomeTabContentState extends State<_HomeTabContent> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: const [
+              children: [
                 Text(
                   'See all',
                   style: TextStyle(
-                    color: Color(0xFF6F32E2),
+                    color: LumeColors.primaryViolet,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(width: 2),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  color: Color(0xFF6F32E2),
-                  size: 11,
-                ),
+                const SizedBox(width: 2),
+                Icon(Icons.arrow_forward_ios_rounded, color: LumeColors.primaryViolet, size: 11),
               ],
             ),
           ),
@@ -1529,12 +1697,12 @@ class _HomeTabContentState extends State<_HomeTabContent> {
         alignment: Alignment.center,
         child: Column(
           children: [
-            const Icon(Icons.search_off_rounded, color: Color(0xFF7A4CC2), size: 44),
+            Icon(Icons.search_off_rounded, color: LumeColors.textMuted, size: 44),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'No games found for this vibe.',
               style: TextStyle(
-                color: Color(0xFF7A4CC2),
+                color: LumeColors.textSecondary,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               ),
@@ -1552,136 +1720,140 @@ class _HomeTabContentState extends State<_HomeTabContent> {
         itemCount: topPicks.length,
         itemBuilder: (context, index) {
           final game = topPicks[index];
-          return _buildTopPickCard(context, game);
+          return Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: SizedBox(
+              width: 170,
+              child: _buildTopPickCard(context, game),
+            ),
+          );
         },
       ),
     );
   }
 
-
-
   Widget _buildTopPickCard(BuildContext context, Game game) {
-    final palette = LumeDesign.paletteFor(game);
-    return Padding(
-      padding: const EdgeInsets.only(right: 14),
-      child: InkWell(
-        onTap: () async {
-          HapticFeedback.selectionClick();
-          debugPrint('GAME TAPPED: ${game.id}');
-          await RecentlyPlayedService().addRecentlyPlayed(game.id);
-          if (context.mounted) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => GameBriefingScreen(game: game),
-              ),
-            ).then((_) {
-              debugPrint('RecentlyPlayed: Returned to Home from Top Pick briefing, reloading...');
-              RecentlyPlayedService().loadRecentGames();
-            });
-          }
-        },
-        borderRadius: BorderRadius.circular(28),
-        child: Container(
-          width: 140,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: _borderColorFor(game.id),
-              width: 1.2,
+    return InkWell(
+      onTap: () async {
+        HapticFeedback.selectionClick();
+        await RecentlyPlayedService().addRecentlyPlayed(game.id);
+        if (context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => GameBriefingScreen(game: game),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0x332B0B45),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+          ).then((_) {
+            RecentlyPlayedService().loadRecentGames();
+          });
+        }
+      },
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        decoration: BoxDecoration(
+          color: LumeColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: _borderColorFor(game.id),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.30),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22.8),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                game.imageAsset,
+                fit: BoxFit.cover,
+                alignment: _alignmentFor(game.id),
+                errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.35, 0.70, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withOpacity(0.55),
+                      LumeColors.surfaceElevated.withOpacity(0.95),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.60),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.20),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.people_rounded, color: Colors.white, size: 10),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${game.minPlayers}-${game.maxPlayers}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      game.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: LumeTypography.headingFamily,
+                        color: LumeColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${game.duration} · ${game.difficulty}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: LumeColors.textSecondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26.8),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: Image.asset(
-                    game.imageAsset,
-                    fit: BoxFit.cover,
-                    alignment: _alignmentFor(game.id),
-                    errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-                  ),
-                ),
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: const [0.45, 0.72, 1.0],
-                        colors: [
-                          Colors.transparent,
-                          const Color(0x662B0B45),
-                          const Color(0xDD240833),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xAA1B082B),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: const Color(0x44FFFFFF),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.people_rounded, color: Colors.white, size: 10),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${game.minPlayers}-${game.maxPlayers}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 14,
-                  right: 14,
-                  bottom: 14,
-                  child: Text(
-                    game.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: LumeTypography.headingFamily,
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      shadows: [
-                        Shadow(
-                          color: Color(0x99000000),
-                          blurRadius: 8,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -1703,12 +1875,12 @@ Alignment _alignmentFor(String id) {
 
 Color _borderColorFor(String id) {
   return switch (id) {
-    'mafia' => const Color(0xFFE91E63).withOpacity(0.55),
-    'guess_the_liar' => const Color(0xFFE040FB).withOpacity(0.45),
-    'sync' => const Color(0xFF00E5FF).withOpacity(0.45),
-    'undercover' => const Color(0xFF7C4DFF).withOpacity(0.45),
-    'dont_get_caught' => const Color(0xFFFF5252).withOpacity(0.45),
-    _ => const Color(0xFF9C27B0).withOpacity(0.45),
+    'mafia' => LumeColors.primaryViolet.withOpacity(0.60),
+    'guess_the_liar' => LumeColors.softLavender.withOpacity(0.40),
+    'sync' => const Color(0xFF00E5FF).withOpacity(0.40),
+    'undercover' => const Color(0xFF7C4DFF).withOpacity(0.40),
+    'dont_get_caught' => LumeColors.danger.withOpacity(0.50),
+    _ => LumeColors.borderAccent,
   };
 }
 
@@ -1743,9 +1915,9 @@ class _GamesTabContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= 800;
-    
-    final topPadding = isDesktop ? 40.0 : 28.0;
-    final horizPadding = isDesktop ? 40.0 : 22.0;
+
+    final topPadding = isDesktop ? 36.0 : 20.0;
+    final horizPadding = isDesktop ? 40.0 : 20.0;
 
     return Padding(
       padding: EdgeInsets.only(top: topPadding),
@@ -1753,21 +1925,21 @@ class _GamesTabContent extends StatelessWidget {
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.symmetric(horizontal: horizPadding),
         children: [
-          // A. Header Row: Games Title + Remote Play Indicator
+          // Header: Games Title & Remote Play quick action
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Text(
-                'Games',
+              Text(
+                'Games Catalog',
                 style: TextStyle(
                   fontFamily: LumeTypography.headingFamily,
-                  color: Color(0xFF2F0C7A),
-                  fontSize: 32,
+                  color: LumeColors.textPrimary,
+                  fontSize: 28,
                   fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
                 ),
               ),
-              // Compact & Premium Remote Play Indicator / button
               InkWell(
                 onTap: onCreateRoom,
                 borderRadius: BorderRadius.circular(999),
@@ -1775,12 +1947,12 @@ class _GamesTabContent extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF7B35E8), Color(0xFF531E83)],
+                      colors: [LumeColors.primaryViolet, LumeColors.deepViolet],
                     ),
                     borderRadius: BorderRadius.circular(999),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0x337B35E8),
+                        color: LumeColors.primaryViolet.withOpacity(0.30),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       )
@@ -1792,7 +1964,7 @@ class _GamesTabContent extends StatelessWidget {
                       Icon(Icons.wifi_rounded, color: Colors.white, size: 14),
                       SizedBox(width: 6),
                       Text(
-                        'Remote Play',
+                        'Host Online',
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
@@ -1805,90 +1977,90 @@ class _GamesTabContent extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
-          // B. Search Bar: softer purple glass background
+          // Search Bar
           Container(
-            height: 58,
+            height: 54,
             decoration: BoxDecoration(
-              color: const Color(0x556B35B6),
-              borderRadius: BorderRadius.circular(24),
+              color: LumeColors.surface,
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: const Color(0x33FFFFFF),
+                color: LumeColors.borderSubtle,
                 width: 1.2,
               ),
             ),
             child: TextField(
               controller: searchController,
               onChanged: onSearchChanged,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: LumeColors.textPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
               ),
               decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF8B5BD6)),
-                hintText: 'Search games...',
-                hintStyle: const TextStyle(
-                  color: Color(0x998B5BD6),
-                  fontWeight: FontWeight.w600,
+                prefixIcon: Icon(Icons.search_rounded, color: LumeColors.primaryViolet),
+                hintText: 'Search by title or description...',
+                hintStyle: TextStyle(
+                  color: LumeColors.textMuted,
+                  fontWeight: FontWeight.w500,
                 ),
                 border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 18),
+                contentPadding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
-          // C. Create Room / Join Room boxes: compact & clean
+          // Quick Action Cards
           Row(
             children: [
               Expanded(
                 child: InkWell(
                   onTap: onCreateRoom,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    height: 84,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    height: 80,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: const Color(0x226B35B6),
-                      borderRadius: BorderRadius.circular(24),
+                      color: LumeColors.surface,
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: const Color(0x22FFFFFF),
-                        width: 1.2,
+                        color: LumeColors.borderSubtle,
+                        width: 1.0,
                       ),
                     ),
                     child: Row(
                       children: [
                         Container(
                           padding: const EdgeInsets.all(8),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF6F32E2),
+                          decoration: BoxDecoration(
+                            color: LumeColors.primaryViolet.withOpacity(0.18),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 16),
+                          child: Icon(Icons.add_rounded, color: LumeColors.primaryViolet, size: 18),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
+                            children: [
                               Text(
                                 'Create Room',
                                 style: TextStyle(
-                                  color: Color(0xFF2F0C7A),
+                                  color: LumeColors.textPrimary,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 13,
                                 ),
                               ),
-                              SizedBox(height: 2),
+                              const SizedBox(height: 2),
                               Text(
-                                'Host a new game',
+                                'With audio chat',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Color(0xFF7A4CC2),
+                                  color: LumeColors.textSecondary,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1905,16 +2077,16 @@ class _GamesTabContent extends StatelessWidget {
               Expanded(
                 child: InkWell(
                   onTap: onJoinRoom,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    height: 84,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    height: 80,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.24),
-                      borderRadius: BorderRadius.circular(24),
+                      color: LumeColors.surface,
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: Colors.white.withOpacity(0.40),
-                        width: 1.2,
+                        color: LumeColors.borderSubtle,
+                        width: 1.0,
                       ),
                     ),
                     child: Row(
@@ -1922,32 +2094,32 @@ class _GamesTabContent extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF2F0C7A).withOpacity(0.08),
+                            color: LumeColors.softLavender.withOpacity(0.18),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.login_rounded, color: Color(0xFF2F0C7A), size: 16),
+                          child: Icon(Icons.login_rounded, color: LumeColors.softLavender, size: 18),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
+                            children: [
                               Text(
                                 'Join Room',
                                 style: TextStyle(
-                                  color: Color(0xFF2F0C7A),
+                                  color: LumeColors.textPrimary,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 13,
                                 ),
                               ),
-                              SizedBox(height: 2),
+                              const SizedBox(height: 2),
                               Text(
-                                'Enter code & play',
+                                'Enter 8-digit code',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: Color(0xFF7A4CC2),
+                                  color: LumeColors.textSecondary,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1962,19 +2134,19 @@ class _GamesTabContent extends StatelessWidget {
               ),
             ],
           ),
-          
-          // D. Filters (synchronized layout with precise spacing)
-          const SizedBox(height: 30), // Gap after create/join row: 28-32px
-          const Text(
+          const SizedBox(height: 24),
+
+          // Player Count Filter
+          Text(
             'How many players?',
             style: TextStyle(
               fontFamily: LumeTypography.headingFamily,
-              color: Color(0xFF2F0C7A),
+              color: LumeColors.textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 12), // Gap between title and chips: 12px
+          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -1990,24 +2162,25 @@ class _GamesTabContent extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 24), // Gap between player chips and Pick a vibe: 24px
+          const SizedBox(height: 20),
 
-          const Text(
+          // Vibe Filter
+          Text(
             'Pick a vibe',
             style: TextStyle(
               fontFamily: LumeTypography.headingFamily,
-              color: Color(0xFF2F0C7A),
+              color: LumeColors.textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 12), // Gap between title and chips: 12px
+          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             child: Row(
               children: [
-                _buildFilterChip('All vibe', selectedVibeFilter == null, () => onVibeFilterSelected(null)),
+                _buildFilterChip('All vibes', selectedVibeFilter == null, () => onVibeFilterSelected(null)),
                 const SizedBox(width: 8),
                 _buildFilterChip('😂 Funny', selectedVibeFilter == 'Funny', () => onVibeFilterSelected('Funny')),
                 const SizedBox(width: 8),
@@ -2021,14 +2194,14 @@ class _GamesTabContent extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 32), // Gap between vibe chips and All Games title: 32px
+          const SizedBox(height: 28),
 
-          // E. All Games grid (cards are fully visible, not hidden behind bottom nav)
+          // Catalog Grid Header
           Text(
             'All Games (${filteredGames.length})',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: LumeTypography.headingFamily,
-              color: Color(0xFF2F0C7A),
+              color: LumeColors.textPrimary,
               fontSize: 18,
               fontWeight: FontWeight.w800,
             ),
@@ -2037,28 +2210,29 @@ class _GamesTabContent extends StatelessWidget {
 
           if (filteredGames.isEmpty)
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 60),
+              padding: const EdgeInsets.symmetric(vertical: 50),
               alignment: Alignment.center,
               child: Column(
                 children: [
-                  const Icon(Icons.search_off_rounded, color: Color(0xFF7A4CC2), size: 54),
+                  Icon(Icons.search_off_rounded, color: LumeColors.textMuted, size: 50),
                   const SizedBox(height: 12),
-                  const Text(
-                    'No games found for this vibe.',
+                  Text(
+                    'No games match your selected filters.',
                     style: TextStyle(
-                      color: Color(0xFF7A4CC2),
+                      color: LumeColors.textSecondary,
                       fontWeight: FontWeight.w700,
-                      fontSize: 15,
+                      fontSize: 14,
                     ),
                   ),
                   const SizedBox(height: 14),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2F0C7A),
+                      backgroundColor: LumeColors.primaryViolet,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     onPressed: onResetFilters,
-                    child: const Text('Reset Filters', style: TextStyle(color: Colors.white)),
+                    child: const Text('Reset Filters', style: TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ],
               ),
@@ -2073,8 +2247,8 @@ class _GamesTabContent extends StatelessWidget {
                   itemCount: filteredGames.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
                     mainAxisExtent: 220,
                   ),
                   itemBuilder: (context, index) {
@@ -2084,7 +2258,6 @@ class _GamesTabContent extends StatelessWidget {
                 );
               },
             ),
-          // Clearance bottom padding so grid elements are not overlapped/blocked by bottom nav
           SizedBox(height: isDesktop ? 140.0 : 120.0),
         ],
       ),
@@ -2098,24 +2271,34 @@ class _GamesTabContent extends StatelessWidget {
         onTap();
       },
       borderRadius: BorderRadius.circular(999),
-      child: Container(
-        height: 38,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        height: 36,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF2F0C7A) : Colors.white.withOpacity(0.35),
+          color: isSelected ? LumeColors.primaryViolet : LumeColors.surface,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isSelected ? Colors.transparent : Colors.white.withOpacity(0.60),
-            width: 1.2,
+            color: isSelected ? Colors.transparent : LumeColors.borderSubtle,
+            width: 1.0,
           ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: LumeColors.primaryViolet.withOpacity(0.30),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  )
+                ]
+              : null,
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? Colors.white : const Color(0xFF2F0C7A),
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
+            color: isSelected ? Colors.white : LumeColors.textSecondary,
+            fontWeight: FontWeight.w800,
+            fontSize: 12.5,
           ),
         ),
       ),
@@ -2123,11 +2306,9 @@ class _GamesTabContent extends StatelessWidget {
   }
 
   Widget _buildGameGridCard(BuildContext context, Game game) {
-    final palette = LumeDesign.paletteFor(game);
     return InkWell(
       onTap: () async {
         HapticFeedback.selectionClick();
-        debugPrint('GAME TAPPED: ${game.id}');
         await RecentlyPlayedService().addRecentlyPlayed(game.id);
         if (context.mounted) {
           Navigator.push(
@@ -2136,53 +2317,48 @@ class _GamesTabContent extends StatelessWidget {
               builder: (context) => GameBriefingScreen(game: game),
             ),
           ).then((_) {
-            debugPrint('RecentlyPlayed: Returned to Home from Grid briefing, reloading...');
             RecentlyPlayedService().loadRecentGames();
           });
         }
       },
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(24),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(
             color: _borderColorFor(game.id),
             width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0x332B0B45),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
+              color: Colors.black.withOpacity(0.35),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(26.8),
+          borderRadius: BorderRadius.circular(22.8),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Positioned.fill(
-                child: Image.asset(
-                  game.imageAsset,
-                  fit: BoxFit.cover,
-                  alignment: _alignmentFor(game.id),
-                  errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-                ),
+              Image.asset(
+                game.imageAsset,
+                fit: BoxFit.cover,
+                alignment: _alignmentFor(game.id),
+                errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
               ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0.45, 0.72, 1.0],
-                      colors: [
-                        Colors.transparent,
-                        const Color(0x662B0B45),
-                        const Color(0xDD240833),
-                      ],
-                    ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.40, 0.72, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withOpacity(0.60),
+                      LumeColors.surfaceElevated.withOpacity(0.95),
+                    ],
                   ),
                 ),
               ),
@@ -2192,10 +2368,10 @@ class _GamesTabContent extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xAA1B082B),
+                    color: Colors.black.withOpacity(0.65),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: const Color(0x44FFFFFF),
+                      color: Colors.white.withOpacity(0.20),
                       width: 1.0,
                     ),
                   ),
@@ -2228,207 +2404,373 @@ class _GamesTabContent extends StatelessWidget {
                       game.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: LumeTypography.headingFamily,
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        shadows: [
-                          Shadow(
-                            color: Color(0x99000000),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${game.duration} | ${game.difficulty}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.75),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      shadows: const [
-                        Shadow(
-                          color: Color(0x77000000),
-                          blurRadius: 4,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-}
-
-enum _ComingSoonType { table, settings }
-
-class _ComingSoonTabContent extends StatefulWidget {
-  final _ComingSoonType type;
-  final VoidCallback onBackHome;
-
-  const _ComingSoonTabContent({
-    required this.type,
-    required this.onBackHome,
-  });
-
-  @override
-  State<_ComingSoonTabContent> createState() => _ComingSoonTabContentState();
-}
-
-class _ComingSoonTabContentState extends State<_ComingSoonTabContent>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _rotationController;
-
-  @override
-  void initState() {
-    super.initState();
-    _rotationController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 40), // slow spin (40s full loop)
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _rotationController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final title = widget.type == _ComingSoonType.table ? 'Table' : 'Settings';
-    final subtitle = widget.type == _ComingSoonType.table
-        ? "We're crafting something special."
-        : "We're tuning things up to give you the best experience.";
-
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        // Background spirograph circular watermark with rotation transition
-        Positioned(
-          child: RotationTransition(
-            turns: _rotationController,
-            child: Opacity(
-              opacity: 0.18, // soft pink velvet watermark
-              child: CustomPaint(
-                size: const Size(320, 320),
-                painter: const SpirographPainter(
-                  color: Color(0xFF9F52FF), // Violet color to contrast nicely with light background
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Content Layout
-        SafeArea(
-          child: Column(
-            children: [
-              // Title Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: LumeTypography.headingFamily,
-                      color: Color(0xFF2F0C7A),
-                      fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text(
-                      'Coming Soon',
                       style: TextStyle(
                         fontFamily: LumeTypography.headingFamily,
-                        color: Color(0xFF2F0C7A),
-                        fontSize: 28,
+                        color: LumeColors.textPrimary,
+                        fontSize: 14,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 2),
                     Text(
-                      subtitle,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xFF7A4CC2),
+                      '${game.duration} · ${game.difficulty}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: LumeColors.textSecondary,
+                        fontSize: 10,
                         fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 36),
-                    // Frosted Back to Home button
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        widget.onBackHome();
-                      },
-                      borderRadius: BorderRadius.circular(999),
-                      child: Container(
-                        height: 54,
-                        padding: const EdgeInsets.symmetric(horizontal: 36),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.45),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.70),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(Icons.home_rounded, color: Color(0xFF2F0C7A), size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Back to Home',
-                              style: TextStyle(
-                                color: Color(0xFF2F0C7A),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const Spacer(),
-              // Version label
-              const Padding(
-                padding: EdgeInsets.only(bottom: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fully functional, production-ready Settings tab replacing previous placeholder
+class _SettingsTabContent extends StatelessWidget {
+  final String nickname;
+  final bool hapticsEnabled;
+  final bool soundEnabled;
+  final ValueChanged<String> onUpdateNickname;
+  final ValueChanged<bool> onToggleHaptics;
+  final ValueChanged<bool> onToggleSound;
+  final VoidCallback onSwitchUser;
+
+  const _SettingsTabContent({
+    required this.nickname,
+    required this.hapticsEnabled,
+    required this.soundEnabled,
+    required this.onUpdateNickname,
+    required this.onToggleHaptics,
+    required this.onToggleSound,
+    required this.onSwitchUser,
+  });
+
+  void _showEditNicknameDialog(BuildContext context) {
+    final controller = TextEditingController(text: nickname);
+    showDialog(
+      context: context,
+      builder: (ctx) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: AlertDialog(
+          backgroundColor: LumeColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: LumeColors.borderAccent, width: 1.2),
+          ),
+          title: Text(
+            'Change Nickname',
+            style: TextStyle(
+              color: LumeColors.textPrimary,
+              fontWeight: FontWeight.w900,
+              fontFamily: LumeTypography.headingFamily,
+            ),
+          ),
+          content: TextField(
+            controller: controller,
+            maxLength: 16,
+            style: TextStyle(color: LumeColors.textPrimary, fontWeight: FontWeight.w700),
+            decoration: InputDecoration(
+              labelText: 'New Nickname',
+              labelStyle: TextStyle(color: LumeColors.textSecondary),
+              filled: true,
+              fillColor: LumeColors.surfaceElevated,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: LumeColors.borderSubtle),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('Cancel', style: TextStyle(color: LumeColors.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: LumeColors.primaryViolet,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.isNotEmpty) {
+                  onUpdateNickname(text);
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+      children: [
+        // Title
+        Text(
+          'Settings',
+          style: TextStyle(
+            fontFamily: LumeTypography.headingFamily,
+            color: LumeColors.textPrimary,
+            fontSize: 28,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Profile Card
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: LumeColors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: LumeColors.borderSubtle, width: 1.0),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: LumeColors.primaryViolet.withOpacity(0.18),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: LumeColors.primaryViolet.withOpacity(0.50), width: 1.5),
+                ),
+                alignment: Alignment.center,
                 child: Text(
-                  "PINK VELVET UPDATE",
+                  LumeAvatars.emojiForName(nickname),
+                  style: const TextStyle(fontSize: 28),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nickname,
+                      style: TextStyle(
+                        fontFamily: LumeTypography.headingFamily,
+                        color: LumeColors.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ready to play',
+                      style: TextStyle(
+                        color: LumeColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => _showEditNicknameDialog(context),
+                icon: Icon(Icons.edit_rounded, color: LumeColors.primaryViolet),
+                tooltip: 'Edit Nickname',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // Preferences Group
+        Text(
+          'Preferences',
+          style: TextStyle(
+            fontFamily: LumeTypography.headingFamily,
+            color: LumeColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: LumeColors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: LumeColors.borderSubtle, width: 1.0),
+          ),
+          child: Column(
+            children: [
+              SwitchListTile(
+                value: hapticsEnabled,
+                onChanged: onToggleHaptics,
+                activeColor: LumeColors.primaryViolet,
+                title: Text(
+                  'Haptic Feedback',
+                  style: TextStyle(color: LumeColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                subtitle: Text(
+                  'Tactile clicks on tap and game events',
+                  style: TextStyle(color: LumeColors.textSecondary, fontSize: 12),
+                ),
+              ),
+              Divider(color: LumeColors.borderSubtle, height: 1),
+              SwitchListTile(
+                value: soundEnabled,
+                onChanged: onToggleSound,
+                activeColor: LumeColors.primaryViolet,
+                title: Text(
+                  'In-Game Audio',
+                  style: TextStyle(color: LumeColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                subtitle: Text(
+                  'Enable sound cues and game chimes',
+                  style: TextStyle(color: LumeColors.textSecondary, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // Voice Comms Status Card
+        Text(
+          'Voice Chat Service',
+          style: TextStyle(
+            fontFamily: LumeTypography.headingFamily,
+            color: LumeColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: LumeColors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: LumeColors.borderSubtle, width: 1.0),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: LumeColors.success.withOpacity(0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.mic_rounded, color: LumeColors.success, size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Agora RTC Voice Engine',
+                      style: TextStyle(
+                        color: LumeColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ready for low-latency party voice rooms',
+                      style: TextStyle(
+                        color: LumeColors.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: LumeColors.success.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Online',
                   style: TextStyle(
-                    color: Color(0xFFFF6FAE),
+                    color: LumeColors.success,
+                    fontWeight: FontWeight.w800,
                     fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2,
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // App Information
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: LumeColors.surfaceElevated.withOpacity(0.40),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: LumeColors.borderSubtle, width: 1.0),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Play Lume',
+                    style: TextStyle(
+                      fontFamily: LumeTypography.headingFamily,
+                      color: LumeColors.textPrimary,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Text(
+                    'v1.2 Luminous',
+                    style: TextStyle(
+                      fontFamily: LumeTypography.monoFamily,
+                      color: LumeColors.primaryViolet,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Crafted for unforgettable social game nights, with full offline pass-and-play and live online voice rooms.',
+                style: TextStyle(
+                  color: LumeColors.textSecondary,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: onSwitchUser,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: LumeColors.danger,
+                  side: BorderSide(color: LumeColors.danger.withOpacity(0.40)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                ),
+                icon: const Icon(Icons.logout_rounded, size: 16),
+                label: const Text('Switch Nickname / Reset Profile', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
               ),
             ],
           ),
@@ -2436,35 +2778,4 @@ class _ComingSoonTabContentState extends State<_ComingSoonTabContent>
       ],
     );
   }
-}
-
-class SpirographPainter extends CustomPainter {
-  final Color color;
-  const SpirographPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = min(size.width, size.height) / 2;
-
-    // Standard Spirograph maths (overlapping circles rotated around center)
-    final r = 0.625 * radius;
-    final d = 0.375 * radius;
-    final count = 30;
-
-    for (int i = 0; i < count; i++) {
-      final angle = i * (2 * pi / count);
-      final cx = center.dx + d * cos(angle);
-      final cy = center.dy + d * sin(angle);
-      canvas.drawCircle(Offset(cx, cy), r, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

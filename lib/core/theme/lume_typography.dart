@@ -7,57 +7,104 @@ class LumeTypography {
 
   static const headingFamily = 'Sora';
   static const bodyFamily = 'Space Grotesk';
+  static const monoFamily = 'Space Grotesk';
+  static const codeFamily = 'Space Grotesk';
+  static const List<String> fallbackFamilies = ['Roboto', 'Segoe UI', 'sans-serif'];
 
-  static TextTheme textTheme({Color bodyColor = LumeColors.warmWhite}) {
-    const display = TextStyle(
+  static TextTheme textTheme({
+    Color bodyColor = LumeColors.textPrimary,
+    Color headingColor = LumeColors.textPrimary,
+    Color secondaryColor = LumeColors.textSecondary,
+    Color mutedColor = LumeColors.textMuted,
+  }) {
+    final display = TextStyle(
       fontFamily: headingFamily,
-      color: LumeColors.warmWhite,
+      fontFamilyFallback: fallbackFamilies,
+      color: headingColor,
       fontWeight: FontWeight.w800,
-      letterSpacing: 0,
+      letterSpacing: -0.5,
     );
-    const body = TextStyle(
+
+    final body = TextStyle(
       fontFamily: bodyFamily,
-      color: LumeColors.warmGray,
-      fontWeight: FontWeight.w500,
+      fontFamilyFallback: fallbackFamilies,
+      color: secondaryColor,
+      fontWeight: FontWeight.w400,
       letterSpacing: 0,
     );
 
     return TextTheme(
       displayLarge: display.copyWith(
-        fontSize: 40,
-        height: 1.04,
+        fontSize: 38,
+        height: 1.10,
         fontWeight: FontWeight.w900,
+        letterSpacing: -1.0,
       ),
-      displayMedium: display.copyWith(fontSize: 34, height: 1.05),
-      headlineLarge: display.copyWith(fontSize: 30, height: 1.08),
-      headlineMedium: display.copyWith(fontSize: 24, height: 1.12),
-      titleLarge: display.copyWith(fontSize: 20, height: 1.16),
+      displayMedium: display.copyWith(
+        fontSize: 32,
+        height: 1.15,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.7,
+      ),
+      headlineLarge: display.copyWith(
+        fontSize: 26,
+        height: 1.20,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.5,
+      ),
+      headlineMedium: display.copyWith(
+        fontSize: 22,
+        height: 1.25,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+      ),
+      titleLarge: display.copyWith(
+        fontSize: 18,
+        height: 1.30,
+        fontWeight: FontWeight.w700,
+      ),
       titleMedium: display.copyWith(
         fontSize: 16,
-        height: 1.22,
-        fontWeight: FontWeight.w700,
+        height: 1.35,
+        fontWeight: FontWeight.w600,
       ),
-      bodyLarge: body.copyWith(color: bodyColor, fontSize: 16, height: 1.45),
-      bodyMedium: body.copyWith(fontSize: 14, height: 1.42),
+      titleSmall: display.copyWith(
+        fontSize: 14,
+        height: 1.40,
+        fontWeight: FontWeight.w600,
+        color: secondaryColor,
+      ),
+      bodyLarge: body.copyWith(
+        color: bodyColor,
+        fontSize: 16,
+        height: 1.50,
+      ),
+      bodyMedium: body.copyWith(
+        fontSize: 14,
+        height: 1.45,
+      ),
       bodySmall: body.copyWith(
         fontSize: 12,
-        height: 1.32,
-        color: LumeColors.mutedGray,
+        height: 1.40,
+        color: mutedColor,
       ),
       labelLarge: body.copyWith(
-        color: LumeColors.warmWhite,
-        fontSize: 15,
-        fontWeight: FontWeight.w800,
+        color: headingColor,
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.2,
       ),
       labelMedium: body.copyWith(
-        color: LumeColors.warmWhite,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
+        color: secondaryColor,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.2,
       ),
       labelSmall: body.copyWith(
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-        color: LumeColors.warmGray,
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        color: mutedColor,
+        letterSpacing: 0.4,
       ),
     );
   }

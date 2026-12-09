@@ -30,6 +30,17 @@ class LumeDesign {
 
   static LumePalette paletteForPreset(AppThemePreset preset) {
     switch (preset) {
+      case AppThemePreset.playfulParty:
+        return lumePalette;
+      case AppThemePreset.midnightArcade:
+        return const LumePalette(
+          base: Color(0xFF140F20),
+          deep: Color(0xFF0C0A13),
+          surface: Color(0xFF211A2E),
+          primary: Color(0xFF9B78FF),
+          secondary: Color(0xFFFF2E93),
+          spark: Color(0xFFFFF35A),
+        );
       case AppThemePreset.neonTabletop:
         return const LumePalette(
           base: Color(0xFF101826),
@@ -48,8 +59,6 @@ class LumeDesign {
           secondary: Color(0xFFB85252),
           spark: Color(0xFFF4DCA4),
         );
-      case AppThemePreset.lumeGlass:
-        return lumePalette;
     }
   }
 
@@ -174,31 +183,31 @@ class LumeDesign {
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [const Color(0xFFFF45B5), palette.base, palette.deep],
-                stops: const [0, 0.44, 1],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  palette.deep,
+                  const Color(0xFF100D18),
+                  const Color(0xFF09070E),
+                ],
+                stops: const [0.0, 0.50, 1.0],
               ),
             ),
           ),
         ),
-        Positioned.fill(child: CustomPaint(painter: LumeConfettiPainter())),
         if (imageAsset != null)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 300,
+            height: 280,
             child: Opacity(
-              opacity: 0.16,
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: Image.asset(
-                  imageAsset,
-                  fit: BoxFit.cover,
-                  errorBuilder:
-                      (context, error, stackTrace) => const SizedBox.shrink(),
-                ),
+              opacity: 0.12,
+              child: Image.asset(
+                imageAsset,
+                fit: BoxFit.cover,
+                errorBuilder:
+                    (context, error, stackTrace) => const SizedBox.shrink(),
               ),
             ),
           ),
@@ -206,10 +215,10 @@ class LumeDesign {
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: const Alignment(0.8, -0.82),
-                radius: 1.08,
+                center: const Alignment(0.7, -0.7),
+                radius: 1.1,
                 colors: [
-                  palette.secondary.withOpacity(0.28),
+                  palette.primary.withValues(alpha: 0.14),
                   Colors.transparent,
                 ],
                 stops: const [0, 1],
@@ -219,16 +228,16 @@ class LumeDesign {
         ),
         Positioned.fill(
           child: DecoratedBox(
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.transparent,
-                  palette.deep.withOpacity(0.22),
-                  palette.deep.withOpacity(0.68),
+                  Color(0x88100D18),
+                  Color(0xFF100D18),
                 ],
-                stops: const [0, 0.52, 1],
+                stops: [0.0, 0.60, 1.0],
               ),
             ),
           ),

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme/lume_typography.dart';
+import '../../core/lume_avatars.dart';
 import '../../core/recently_played_service.dart';
+import '../../core/theme/lume_colors.dart';
+import '../../core/theme/lume_typography.dart';
 import '../../models/game_model.dart';
+import '../../widgets/animations/lume_bouncy.dart';
 
 class PassAndPlaySetupScreen extends StatefulWidget {
   final Game game;
@@ -21,20 +24,11 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
   final Map<String, String> _playerEmojis = {};
   String? _helperText;
 
-  final List<String> _emojiPool = [
-    '😀', '😎', '🤠', '🐼', '🐸', '🦊', '🐯', '🐻', '🐵', '🦄',
-    '👻', '🤖', '😼', '🐙', '🍕', '⚡', '🎭', '🎲', '🎮', '🚀'
-  ];
-
   @override
   void dispose() {
     _nameController.dispose();
     _focusNode.dispose();
     super.dispose();
-  }
-
-  String _getEmojiForIndex(int index) {
-    return _emojiPool[index % _emojiPool.length];
   }
 
   void _addPlayer() {
@@ -56,13 +50,13 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
 
     HapticFeedback.selectionClick();
     setState(() {
-      final emoji = _getEmojiForIndex(_players.length);
+      final emoji = LumeAvatars.emojiForIndex(_players.length);
       _playerEmojis[name] = emoji;
       _players.add(name);
       _helperText = null;
     });
     _nameController.clear();
-    _focusNode.requestFocus(); // Auto focus back to input
+    _focusNode.requestFocus();
   }
 
   void _removePlayer(int index) {
@@ -88,7 +82,7 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
     }
     HapticFeedback.selectionClick();
     setState(() {
-      final emoji = _getEmojiForIndex(_players.length);
+      final emoji = LumeAvatars.emojiForIndex(_players.length);
       _playerEmojis[name] = emoji;
       _players.add(name);
       _helperText = null;
@@ -100,6 +94,7 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= 800;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final canStart = _players.length >= widget.game.minPlayers;
     final progress = (_players.length / widget.game.minPlayers).clamp(0.0, 1.0).toDouble();
@@ -110,53 +105,32 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
             : '${_players.length} / ${widget.game.minPlayers} players added';
 
     return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF130524) : const Color(0xFFFFF0F7),
       resizeToAvoidBottomInset: true,
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFF1E3FF),
-              Color(0xFFD7B8FF),
-              Color(0xFF9B63E8),
-            ],
-            stops: [0.0, 0.5, 1.0],
-          ),
+        decoration: BoxDecoration(
+          gradient: isDark
+              ? LumeColors.darkBackgroundGradient()
+              : LumeColors.playfulBackgroundGradient(),
         ),
         child: Stack(
           children: [
-            // Glowing background blobs
+            // Ambient soft glow in top corner
             Positioned(
-              top: -150,
-              left: -100,
-              child: Container(
-                width: 400,
-                height: 400,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      Colors.white.withOpacity(0.30),
-                      Colors.white.withOpacity(0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -100,
-              right: -100,
-              child: Container(
-                width: 500,
-                height: 500,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF6F32E2).withOpacity(0.25),
-                      const Color(0xFF6F32E2).withOpacity(0.0),
-                    ],
+              top: -120,
+              right: -80,
+              child: IgnorePointer(
+                child: Container(
+                  width: 380,
+                  height: 380,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        LumeColors.primaryViolet.withOpacity(0.09),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -170,15 +144,15 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                   child: ListView(
                     physics: const BouncingScrollPhysics(),
                     padding: EdgeInsets.symmetric(
-                      horizontal: isDesktop ? 40.0 : 24.0,
-                      vertical: isDesktop ? 36.0 : 24.0,
+                      horizontal: isDesktop ? 40.0 : 22.0,
+                      vertical: isDesktop ? 32.0 : 20.0,
                     ),
                     children: [
-                      // Circular frosted glass Back button
+                      // Back button
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 24),
+                          padding: const EdgeInsets.only(bottom: 20),
                           child: InkWell(
                             onTap: () => Navigator.pop(context),
                             borderRadius: BorderRadius.circular(999),
@@ -187,23 +161,23 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                               height: 44,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Colors.white.withOpacity(0.45),
+                                color: LumeColors.surfaceElevated,
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.50),
+                                  color: LumeColors.borderSubtle,
                                   width: 1.0,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0x0F2F0C7A),
-                                    blurRadius: 10,
+                                    color: Colors.black.withOpacity(0.30),
+                                    blurRadius: 12,
                                     offset: const Offset(0, 4),
                                   ),
                                 ],
                               ),
-                              child: const Center(
+                              child: Center(
                                 child: Icon(
                                   Icons.arrow_back_ios_new_rounded,
-                                  color: Color(0xFF2F0C7A),
+                                  color: LumeColors.textPrimary,
                                   size: 18,
                                 ),
                               ),
@@ -217,30 +191,30 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                         alignment: Alignment.centerLeft,
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.35),
+                            color: LumeColors.surfaceElevated,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: const Color(0x33805AB8),
+                              color: LumeColors.borderSubtle,
                               width: 1.0,
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.sports_esports_rounded,
-                                color: Color(0xFF2F0A68),
-                                size: 12,
+                                color: LumeColors.primaryViolet,
+                                size: 14,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 8),
                               Text(
-                                '${widget.game.name}  ·  ${widget.game.minPlayers}–${widget.game.maxPlayers} players  ·  Pass & Play',
-                                style: const TextStyle(
-                                  color: Color(0xFF2F0A68),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
+                                '${widget.game.name} · ${widget.game.minPlayers}–${widget.game.maxPlayers} players · Pass & Play',
+                                style: TextStyle(
+                                  color: LumeColors.softLavender,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ],
@@ -248,44 +222,45 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                         ),
                       ),
 
-                      // Header Row
-                      const Text(
+                      // Header
+                      Text(
                         "Who's playing?",
                         style: TextStyle(
                           fontFamily: LumeTypography.headingFamily,
-                          color: Color(0xFF2F0C7A),
-                          fontSize: 34,
+                          color: LumeColors.textPrimary,
+                          fontSize: 32,
                           fontWeight: FontWeight.w900,
+                          letterSpacing: -0.5,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Add at least ${widget.game.minPlayers} players to get the party started.',
-                        style: const TextStyle(
+                        'Add at least ${widget.game.minPlayers} players to get the table ready.',
+                        style: TextStyle(
                           fontFamily: LumeTypography.bodyFamily,
-                          color: Color(0xFF6F3F96),
+                          color: LumeColors.textSecondary,
                           fontSize: 15,
                           height: 1.4,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 24),
 
-                      // Add Player Frosted Setup Card (66% opacity white card)
+                      // Add Player Card
                       Container(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(22),
                         decoration: BoxDecoration(
-                          color: const Color(0x66FFFFFF),
+                          color: LumeColors.surface,
                           borderRadius: BorderRadius.circular(28),
                           border: Border.all(
-                            color: const Color(0x66FFFFFF),
+                            color: LumeColors.borderSubtle,
                             width: 1.2,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0x0F2F0C7A),
-                              blurRadius: 18,
-                              offset: const Offset(0, 6),
+                              color: Colors.black.withOpacity(0.35),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
                             ),
                           ],
                         ),
@@ -297,36 +272,36 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                               children: [
                                 Expanded(
                                   child: SizedBox(
-                                    height: 58,
+                                    height: 56,
                                     child: TextField(
                                       controller: _nameController,
                                       focusNode: _focusNode,
                                       textCapitalization: TextCapitalization.words,
                                       textInputAction: TextInputAction.done,
                                       onSubmitted: (_) => _addPlayer(),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: LumeTypography.bodyFamily,
-                                        color: Color(0xFF2F0A68),
+                                        color: LumeColors.textPrimary,
                                         fontSize: 16,
                                         fontWeight: FontWeight.w700,
                                       ),
                                       decoration: InputDecoration(
                                         filled: true,
-                                        fillColor: const Color(0xEEF7EEFF),
+                                        fillColor: LumeColors.surfaceElevated,
                                         hintText: 'Player name',
-                                        hintStyle: const TextStyle(color: Color(0x99805AB8)),
+                                        hintStyle: TextStyle(color: LumeColors.textMuted),
                                         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
                                         border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(22),
-                                          borderSide: const BorderSide(color: Color(0x33805AB8), width: 1.0),
+                                          borderRadius: BorderRadius.circular(20),
+                                          borderSide: BorderSide(color: LumeColors.borderSubtle, width: 1.0),
                                         ),
                                         enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(22),
-                                          borderSide: const BorderSide(color: Color(0x33805AB8), width: 1.0),
+                                          borderRadius: BorderRadius.circular(20),
+                                          borderSide: BorderSide(color: LumeColors.borderSubtle, width: 1.0),
                                         ),
                                         focusedBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(22),
-                                          borderSide: const BorderSide(color: Color(0xFF8B5CF6), width: 1.5),
+                                          borderRadius: BorderRadius.circular(20),
+                                          borderSide: BorderSide(color: LumeColors.primaryViolet, width: 1.5),
                                         ),
                                       ),
                                     ),
@@ -342,20 +317,20 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       gradient: const LinearGradient(
-                                        colors: [Color(0xFFFFDE5A), Color(0xFFFFB800)],
+                                        colors: [LumeColors.primaryViolet, LumeColors.deepViolet],
                                         begin: Alignment.topCenter,
                                         end: Alignment.bottomCenter,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0x33FFB800),
-                                          blurRadius: 10,
+                                          color: LumeColors.primaryViolet.withOpacity(0.35),
+                                          blurRadius: 14,
                                           offset: const Offset(0, 4),
                                         ),
                                       ],
                                     ),
                                     child: const Center(
-                                      child: Icon(Icons.add_rounded, color: Color(0xFF2B0759), size: 24),
+                                      child: Icon(Icons.add_rounded, color: Colors.white, size: 26),
                                     ),
                                   ),
                                 ),
@@ -367,7 +342,7 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                               height: 6,
                               width: double.infinity,
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.24),
+                                color: LumeColors.surfaceElevated,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Align(
@@ -376,7 +351,7 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                   widthFactor: progress,
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF2F0A68),
+                                      color: canStart ? LumeColors.success : LumeColors.primaryViolet,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                   ),
@@ -387,19 +362,19 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                             // Progress helper text
                             Text(
                               _helperText ?? progressText,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: LumeTypography.bodyFamily,
-                                color: Color(0xFF6F3F96),
+                                color: canStart ? LumeColors.success : LumeColors.textSecondary,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 18),
                             // Quick Add row
-                            const Text(
+                            Text(
                               'Quick add',
                               style: TextStyle(
-                                color: Color(0xFF2F0A68),
+                                color: LumeColors.softLavender,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -425,15 +400,15 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                         constraints: const BoxConstraints(minHeight: 140),
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: const Color(0x66FFFFFF),
+                          color: LumeColors.surface,
                           borderRadius: BorderRadius.circular(28),
                           border: Border.all(
-                            color: const Color(0x66FFFFFF),
+                            color: LumeColors.borderSubtle,
                             width: 1.2,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0x0F2F0C7A),
+                              color: Colors.black.withOpacity(0.30),
                               blurRadius: 18,
                               offset: const Offset(0, 6),
                             ),
@@ -443,93 +418,80 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                             ? Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const SizedBox(height: 12),
-                                  const Icon(
+                                  const SizedBox(height: 16),
+                                  Icon(
                                     Icons.people_outline_rounded,
-                                    color: Color(0xFF6F3F96),
-                                    size: 32,
+                                    color: LumeColors.textMuted,
+                                    size: 36,
                                   ),
                                   const SizedBox(height: 10),
-                                  const Text(
+                                  Text(
                                     'No players yet',
                                     style: TextStyle(
-                                      color: Color(0xFF2F0A68),
+                                      color: LumeColors.textPrimary,
                                       fontWeight: FontWeight.w900,
-                                      fontSize: 15,
+                                      fontSize: 16,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
-                                  const Text(
+                                  Text(
                                     'Add names above to build your table.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: Color(0xFF6F3F96),
-                                      fontSize: 12,
+                                      color: LumeColors.textSecondary,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    'Each player gets their own emoji avatar.',
+                                    'Each player receives an emoji avatar and secret card.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: const Color(0xFF6F3F96).withOpacity(0.80),
+                                      color: LumeColors.textMuted,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
+                                  const SizedBox(height: 16),
                                 ],
                               )
                             : Column(
                                 children: List.generate(_players.length, (index) {
                                   final name = _players[index];
-                                  final emoji = _playerEmojis[name] ?? '🙂';
+                                  final emoji = _playerEmojis[name] ?? LumeAvatars.emojiForIndex(index);
                                   final isFirst = index == 0;
 
                                   return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.only(bottom: 10),
                                     child: Container(
                                       height: 64,
                                       padding: const EdgeInsets.symmetric(horizontal: 16),
                                       decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.40),
+                                        color: LumeColors.surfaceElevated,
                                         borderRadius: BorderRadius.circular(18),
                                         border: Border.all(
-                                          color: Colors.white.withOpacity(0.50),
+                                          color: LumeColors.borderSubtle,
                                           width: 1.0,
                                         ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: const Color(0x052F0C7A),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 3),
-                                          ),
-                                        ],
                                       ),
                                       child: Row(
                                         children: [
-                                          // Squircle avatar badge
-                                          SizedBox(
-                                            width: 48,
-                                            height: 48,
-                                            child: Container(
-                                              alignment: Alignment.center,
-                                              decoration: ShapeDecoration(
-                                                gradient: const LinearGradient(
-                                                  colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-                                                  begin: Alignment.topLeft,
-                                                  end: Alignment.bottomRight,
-                                                ),
-                                                shape: ContinuousRectangleBorder(
-                                                  borderRadius: BorderRadius.circular(16),
-                                                ),
+                                          Container(
+                                            width: 44,
+                                            height: 44,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: LumeColors.primaryViolet.withOpacity(0.18),
+                                              borderRadius: BorderRadius.circular(14),
+                                              border: Border.all(
+                                                color: LumeColors.primaryViolet.withOpacity(0.40),
+                                                width: 1.0,
                                               ),
-                                              child: Text(
-                                                emoji,
-                                                style: const TextStyle(
-                                                  fontSize: 22,
-                                                ),
-                                              ),
+                                            ),
+                                            child: Text(
+                                              emoji,
+                                              style: const TextStyle(fontSize: 22),
                                             ),
                                           ),
                                           const SizedBox(width: 14),
@@ -540,19 +502,19 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                               children: [
                                                 Text(
                                                   name,
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF2F0A68),
+                                                  style: TextStyle(
+                                                    color: LumeColors.textPrimary,
                                                     fontWeight: FontWeight.w700,
                                                     fontSize: 15,
                                                   ),
                                                 ),
                                                 if (isFirst) ...[
                                                   const SizedBox(height: 2),
-                                                  const Text(
+                                                  Text(
                                                     'Starts first',
                                                     style: TextStyle(
-                                                      color: Color(0xFF8B5CF6),
-                                                      fontSize: 10,
+                                                      color: LumeColors.primaryViolet,
+                                                      fontSize: 11,
                                                       fontWeight: FontWeight.w800,
                                                     ),
                                                   ),
@@ -563,9 +525,9 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                           IconButton(
                                             constraints: const BoxConstraints(),
                                             padding: EdgeInsets.zero,
-                                            icon: const Icon(
+                                            icon: Icon(
                                               Icons.close_rounded,
-                                              color: Color(0xFF6F3F96),
+                                              color: LumeColors.textMuted,
                                               size: 20,
                                             ),
                                             onPressed: () => _removePlayer(index),
@@ -583,7 +545,7 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 540),
-                          child: InkWell(
+                          child: LumeBouncy(
                             onTap: canStart
                                 ? () async {
                                     HapticFeedback.mediumImpact();
@@ -597,30 +559,30 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                     }
                                   }
                                 : null,
-                            borderRadius: BorderRadius.circular(999),
-                            child: Container(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
                               height: 60,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(999),
                                 gradient: canStart
                                     ? const LinearGradient(
-                                        colors: [Color(0xFFFFDE5A), Color(0xFFFFB800)],
+                                        colors: [Color(0xFFFFF35A), Color(0xFFFFD21F)],
                                         begin: Alignment.topCenter,
                                         end: Alignment.bottomCenter,
                                       )
                                     : null,
-                                color: canStart ? null : Colors.white.withOpacity(0.24),
+                                color: canStart ? null : (isDark ? Colors.white12 : Colors.black12),
                                 border: canStart
                                     ? null
                                     : Border.all(
-                                        color: Colors.white.withOpacity(0.40),
+                                        color: isDark ? Colors.white12 : Colors.black12,
                                         width: 1.0,
                                       ),
                                 boxShadow: canStart
                                     ? [
                                         BoxShadow(
-                                          color: const Color(0x33FFB800),
-                                          blurRadius: 14,
+                                          color: const Color(0xFFFFD21F).withOpacity(0.35),
+                                          blurRadius: 18,
                                           offset: const Offset(0, 6),
                                         ),
                                       ]
@@ -631,8 +593,8 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                 children: [
                                   Icon(
                                     canStart ? Icons.play_arrow_rounded : Icons.people_outline_rounded,
-                                    color: canStart ? const Color(0xFF2B0759) : const Color(0xFF6F3F96),
-                                    size: 20,
+                                    color: canStart ? const Color(0xFF240A42) : (isDark ? Colors.white38 : Colors.black38),
+                                    size: 22,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
@@ -640,9 +602,10 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                                         ? 'Start Game'
                                         : 'Need ${widget.game.minPlayers - _players.length} more',
                                     style: TextStyle(
-                                      color: canStart ? const Color(0xFF2B0759) : const Color(0xFF6F3F96),
+                                      color: canStart ? const Color(0xFF240A42) : (isDark ? Colors.white38 : Colors.black38),
                                       fontWeight: FontWeight.w900,
                                       fontSize: 16,
+                                      letterSpacing: 0.5,
                                     ),
                                   ),
                                 ],
@@ -651,6 +614,7 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 36),
                     ],
                   ),
                 ),
@@ -667,20 +631,20 @@ class _PassAndPlaySetupScreenState extends State<PassAndPlaySetupScreen> {
       onTap: () => _addSuggestedPlayer(name),
       borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.35),
+          color: LumeColors.surfaceElevated,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: const Color(0x33805AB8),
+            color: LumeColors.borderSubtle,
             width: 1.0,
           ),
         ),
         child: Text(
           name,
-          style: const TextStyle(
-            color: Color(0xFF2F0A68),
-            fontSize: 11,
+          style: TextStyle(
+            color: LumeColors.softLavender,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),

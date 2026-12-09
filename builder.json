@@ -1,0 +1,22 @@
+{
+  "project": "Play-Lume",
+  "platform": "ios",
+  "github": {
+    "owner": "Abdul-Hafiz-1",
+    "repo": "Play-Lume"
+  },
+  "provider": "github",
+  "codemagic": {},
+  "bitrise": {},
+  "ios": {
+    "path": "ios",
+    "bundleId": "com.example.playLumee"
+  },
+  "flutter": {
+    "version": "3.47.7",
+    "watch": {}
+  },
+  "reactNative": {},
+  "kmp": {},
+  "mobai": {}
+}

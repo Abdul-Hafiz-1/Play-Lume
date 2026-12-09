@@ -91,6 +91,8 @@ flutter_native_splash:
 
 # The following section is specific to Flutter packages.
 flutter:
+  config:
+    enable-swift-package-manager: false
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
@@ -129,6 +131,15 @@ flutter:
     - assets/sync_game_banner.jpg
     - assets/images/
     - assets/images/home/
+    - assets/fonts/
+
+  fonts:
+    - family: Sora
+      fonts:
+        - asset: assets/fonts/Sora-wght.ttf
+    - family: Space Grotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk-wght.ttf
 
 
 

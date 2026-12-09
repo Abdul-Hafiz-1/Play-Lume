@@ -5,59 +5,80 @@ import 'lume_radius.dart';
 import 'lume_spacing.dart';
 import 'lume_typography.dart';
 
-enum AppThemePreset { lumeGlass, neonTabletop, caseFile }
+enum AppThemePreset { playfulParty, midnightArcade, neonTabletop, caseFile }
 
 class ThemeController {
   static final ValueNotifier<AppThemePreset> preset =
-      ValueNotifier<AppThemePreset>(AppThemePreset.lumeGlass);
+      ValueNotifier<AppThemePreset>(AppThemePreset.playfulParty);
 
   static void setPreset(AppThemePreset value) {
     preset.value = value;
   }
+
+  static void togglePlayfulMode() {
+    if (preset.value == AppThemePreset.playfulParty) {
+      preset.value = AppThemePreset.midnightArcade;
+    } else {
+      preset.value = AppThemePreset.playfulParty;
+    }
+  }
 }
 
 class AppTheme {
-  static const Color darkBase = LumeColors.midnight;
+  static const Color darkBase = LumeColors.background;
   static const Color surfaceBlue = LumeColors.surface;
-  static const Color borderBlue = Color(0xFF2A3154);
-  static const Color primaryBlue = LumeColors.violet;
-  static const Color glowBlue = LumeColors.blue;
-  static const Color textHigh = LumeColors.warmWhite;
-  static const Color textMed = LumeColors.warmGray;
+  static const Color borderBlue = LumeColors.borderSubtle;
+  static const Color primaryBlue = LumeColors.primaryViolet;
+  static const Color glowBlue = LumeColors.deepViolet;
+  static const Color textHigh = LumeColors.textPrimary;
+  static const Color textMed = LumeColors.textSecondary;
 
   static ThemeData themeFor(AppThemePreset preset) {
     switch (preset) {
+      case AppThemePreset.playfulParty:
+        return _buildTheme(
+          base: const Color(0xFFFFF0F7),
+          surface: Colors.white,
+          border: const Color(0x33FF2E93),
+          primary: LumeColors.hotPink,
+          secondary: LumeColors.partyYellow,
+          textMed: const Color(0xFF76539B),
+          isDark: false,
+        );
+      case AppThemePreset.midnightArcade:
+        return darkTheme;
       case AppThemePreset.neonTabletop:
         return _buildTheme(
-          base: const Color(0xFF101826),
-          surface: const Color(0xFF172238),
-          border: const Color(0xFF3B5278),
-          primary: LumeColors.amber,
+          base: const Color(0xFF0F1522),
+          surface: const Color(0xFF182033),
+          border: const Color(0x3347D7AC),
+          primary: const Color(0xFFFFB84D),
           secondary: const Color(0xFF47D7AC),
-          textMed: const Color(0xFFC4CEDB),
+          textMed: const Color(0xFFBAC5D6),
+          isDark: true,
         );
       case AppThemePreset.caseFile:
         return _buildTheme(
-          base: const Color(0xFF15110C),
-          surface: const Color(0xFF241C14),
-          border: const Color(0xFF5A4632),
+          base: const Color(0xFF140F0D),
+          surface: const Color(0xFF221A16),
+          border: const Color(0x33E0B56B),
           primary: const Color(0xFFE0B56B),
-          secondary: const Color(0xFFB85252),
+          secondary: const Color(0xFFFF4D6D),
           textMed: const Color(0xFFD6C8B2),
+          isDark: true,
         );
-      case AppThemePreset.lumeGlass:
-        return darkTheme;
     }
   }
 
   static ThemeData get darkTheme {
     return _buildTheme(
-      base: LumeColors.midnight,
+      base: LumeColors.background,
       surface: LumeColors.surface,
-      border: LumeColors.border,
-      primary: LumeColors.violet,
-      secondary: LumeColors.teal,
-      textMed: LumeColors.warmGray,
+      border: LumeColors.borderSubtle,
+      primary: LumeColors.primaryViolet,
+      secondary: LumeColors.softLavender,
+      textMed: LumeColors.textSecondary,
+      isDark: true,
     );
   }
 
@@ -68,54 +89,76 @@ class AppTheme {
     required Color primary,
     required Color secondary,
     required Color textMed,
+    bool isDark = true,
   }) {
-    final textTheme = LumeTypography.textTheme();
+    final textTheme = LumeTypography.textTheme(
+      bodyColor: isDark ? LumeColors.textPrimary : const Color(0xFF240A42),
+      headingColor: isDark ? LumeColors.textPrimary : const Color(0xFF18042C),
+      secondaryColor: isDark ? textMed : const Color(0xFF6A458E),
+      mutedColor: isDark ? LumeColors.textMuted : const Color(0xFF9070B0),
+    );
+
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: base,
       fontFamily: LumeTypography.bodyFamily,
       textTheme: textTheme,
-      colorScheme: ColorScheme.dark(
-        primary: primary,
-        secondary: secondary,
-        surface: surface,
-        onSurface: LumeColors.warmWhite,
-        error: LumeColors.coral,
-      ),
+      colorScheme: isDark
+          ? ColorScheme.dark(
+              primary: primary,
+              secondary: secondary,
+              surface: surface,
+              onSurface: LumeColors.textPrimary,
+              error: LumeColors.danger,
+            )
+          : ColorScheme.light(
+              primary: primary,
+              secondary: secondary,
+              surface: surface,
+              onSurface: const Color(0xFF240A42),
+              error: LumeColors.danger,
+            ),
       cardTheme: CardThemeData(
         color: surface,
-        elevation: 0,
+        elevation: isDark ? 0 : 2,
+        shadowColor: const Color(0x1A2B0759),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LumeRadius.md),
-          side: BorderSide(color: border, width: 1.2),
+          side: BorderSide(color: border, width: 1.0),
         ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: textTheme.titleLarge,
-        iconTheme: const IconThemeData(color: LumeColors.warmWhite),
+        iconTheme: IconThemeData(color: isDark ? LumeColors.textPrimary : const Color(0xFF240A42)),
+        titleTextStyle: TextStyle(
+          color: isDark ? LumeColors.textPrimary : const Color(0xFF240A42),
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          fontFamily: LumeTypography.headingFamily,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: LumeColors.warmWhite,
+          foregroundColor: const Color(0xFF0F0A1A),
           elevation: 0,
-          shadowColor: primary.withOpacity(0.34),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(LumeRadius.md),
           ),
           padding: LumeSpacing.button,
-          textStyle: textTheme.labelLarge,
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: base.withOpacity(0.72),
+        fillColor: LumeColors.surface,
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: textMed.withOpacity(0.58),
+          color: LumeColors.textMuted,
         ),
         labelStyle: textTheme.labelMedium?.copyWith(color: textMed),
         contentPadding: const EdgeInsets.symmetric(

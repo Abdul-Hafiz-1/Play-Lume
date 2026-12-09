@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme/lume_typography.dart';
 import '../../core/recently_played_service.dart';
+import '../../core/theme/lume_colors.dart';
+import '../../core/theme/lume_typography.dart';
 import '../../models/game_model.dart';
 
 class GameBriefingScreen extends StatelessWidget {
@@ -22,53 +23,34 @@ class GameBriefingScreen extends StatelessWidget {
     final supportsOffline = game.id != 'most_likely_to';
     final supportsOnline = game.isOnline;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF130524) : const Color(0xFFFFF0F7),
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFEEDCFF), // Soft top lavender
-              Color(0xFFD7B7FF), // Soft middle purple
-              Color(0xFF9C63E6), // Soft bottom violet
-            ],
-            stops: [0.0, 0.5, 1.0],
-          ),
+        decoration: BoxDecoration(
+          gradient: isDark
+              ? LumeColors.darkBackgroundGradient()
+              : LumeColors.playfulBackgroundGradient(),
         ),
         child: Stack(
           children: [
-            // Glowing backdrop blobs
+            // Ambient soft glow in top corner
             Positioned(
-              top: -150,
-              left: -100,
-              child: Container(
-                width: 400,
-                height: 400,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      Colors.white.withOpacity(0.30),
-                      Colors.white.withOpacity(0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -100,
-              right: -100,
-              child: Container(
-                width: 500,
-                height: 500,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF6F32E2).withOpacity(0.25),
-                      const Color(0xFF6F32E2).withOpacity(0.0),
-                    ],
+              top: -120,
+              right: -80,
+              child: IgnorePointer(
+                child: Container(
+                  width: 380,
+                  height: 380,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        LumeColors.primaryViolet.withOpacity(0.09),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -82,15 +64,15 @@ class GameBriefingScreen extends StatelessWidget {
                   child: ListView(
                     physics: const BouncingScrollPhysics(),
                     padding: EdgeInsets.symmetric(
-                      horizontal: isDesktop ? 40.0 : 24.0,
-                      vertical: isDesktop ? 36.0 : 24.0,
+                      horizontal: isDesktop ? 40.0 : 22.0,
+                      vertical: isDesktop ? 32.0 : 20.0,
                     ),
                     children: [
                       // Back Button
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 24),
+                          padding: const EdgeInsets.only(bottom: 20),
                           child: InkWell(
                             onTap: () => Navigator.pop(context),
                             borderRadius: BorderRadius.circular(999),
@@ -99,23 +81,23 @@ class GameBriefingScreen extends StatelessWidget {
                               height: 44,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Colors.white.withOpacity(0.45),
+                                color: LumeColors.surfaceElevated,
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.50),
+                                  color: LumeColors.borderSubtle,
                                   width: 1.0,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0x0F2F0C7A),
-                                    blurRadius: 10,
+                                    color: Colors.black.withOpacity(0.30),
+                                    blurRadius: 12,
                                     offset: const Offset(0, 4),
                                   ),
                                 ],
                               ),
-                              child: const Center(
+                              child: Center(
                                 child: Icon(
                                   Icons.arrow_back_ios_new_rounded,
-                                  color: Color(0xFF2F0C7A),
+                                  color: LumeColors.textPrimary,
                                   size: 18,
                                 ),
                               ),
@@ -136,6 +118,10 @@ class GameBriefingScreen extends StatelessWidget {
                                   game.imageAsset,
                                   fit: BoxFit.cover,
                                   alignment: Alignment.center,
+                                  errorBuilder: (c, e, s) => Container(
+                                    color: LumeColors.surface,
+                                    child: Icon(Icons.sports_esports_rounded, color: LumeColors.primaryViolet, size: 48),
+                                  ),
                                 ),
                               ),
                               // Vignette Overlay
@@ -147,10 +133,10 @@ class GameBriefingScreen extends StatelessWidget {
                                       end: Alignment.bottomCenter,
                                       colors: [
                                         Colors.transparent,
-                                        const Color(0x441E0638),
-                                        const Color(0xDD1E0638),
+                                        Colors.black.withOpacity(0.40),
+                                        LumeColors.surfaceElevated.withOpacity(0.96),
                                       ],
-                                      stops: const [0.0, 0.50, 1.0],
+                                      stops: const [0.0, 0.45, 1.0],
                                     ),
                                   ),
                                 ),
@@ -166,10 +152,11 @@ class GameBriefingScreen extends StatelessWidget {
                                       game.name,
                                       style: TextStyle(
                                         fontFamily: LumeTypography.headingFamily,
-                                        color: Colors.white,
+                                        color: LumeColors.textPrimary,
                                         fontSize: isDesktop ? 36 : 28,
                                         fontWeight: FontWeight.w900,
                                         height: 1.1,
+                                        letterSpacing: -0.5,
                                       ),
                                     ),
                                     const SizedBox(height: 8),
@@ -179,7 +166,7 @@ class GameBriefingScreen extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontFamily: LumeTypography.bodyFamily,
-                                        color: Colors.white.withOpacity(0.90),
+                                        color: LumeColors.textSecondary,
                                         fontSize: isDesktop ? 15 : 13,
                                         height: 1.35,
                                         fontWeight: FontWeight.w500,
@@ -212,6 +199,10 @@ class GameBriefingScreen extends StatelessWidget {
                               icon: Icons.speed_rounded,
                               label: _difficultyFor(game),
                             ),
+                            _buildMetaChip(
+                              icon: Icons.auto_awesome_rounded,
+                              label: game.vibe,
+                            ),
                           ],
                         ),
                       ),
@@ -228,7 +219,6 @@ class GameBriefingScreen extends StatelessWidget {
                                 InkWell(
                                   onTap: () async {
                                     HapticFeedback.mediumImpact();
-                                    debugPrint('GAME PLAY OFFLINE TAPPED: ${game.id}');
                                     await RecentlyPlayedService().addRecentlyPlayed(game.id);
                                     if (context.mounted) {
                                       Navigator.pushNamed(
@@ -240,18 +230,18 @@ class GameBriefingScreen extends StatelessWidget {
                                   },
                                   borderRadius: BorderRadius.circular(999),
                                   child: Container(
-                                    height: 60,
+                                    height: 58,
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(999),
                                       gradient: const LinearGradient(
-                                        colors: [Color(0xFFFFD54F), Color(0xFFFFB300)],
+                                        colors: [LumeColors.primaryViolet, LumeColors.deepViolet],
                                         begin: Alignment.topCenter,
                                         end: Alignment.bottomCenter,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0x33FFB300),
-                                          blurRadius: 14,
+                                          color: LumeColors.primaryViolet.withOpacity(0.35),
+                                          blurRadius: 16,
                                           offset: const Offset(0, 6),
                                         ),
                                       ],
@@ -259,12 +249,12 @@ class GameBriefingScreen extends StatelessWidget {
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: const [
-                                        Icon(Icons.groups_rounded, color: Color(0xFF2F0C7A), size: 20),
-                                        SizedBox(width: 8),
+                                        Icon(Icons.phone_android_rounded, color: Colors.white, size: 20),
+                                        SizedBox(width: 10),
                                         Text(
-                                          'Play Offline',
+                                          'Pass & Play (Offline)',
                                           style: TextStyle(
-                                            color: Color(0xFF2F0C7A),
+                                            color: Colors.white,
                                             fontWeight: FontWeight.w900,
                                             fontSize: 16,
                                           ),
@@ -274,12 +264,11 @@ class GameBriefingScreen extends StatelessWidget {
                                   ),
                                 ),
                               if (supportsOffline && supportsOnline)
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 14),
                               if (supportsOnline)
                                 InkWell(
                                   onTap: () async {
                                     HapticFeedback.selectionClick();
-                                    debugPrint('GAME REMOTE PLAY TAPPED: ${game.id}');
                                     await RecentlyPlayedService().addRecentlyPlayed(game.id);
                                     if (context.mounted) {
                                       Navigator.pushNamed(
@@ -291,17 +280,17 @@ class GameBriefingScreen extends StatelessWidget {
                                   },
                                   borderRadius: BorderRadius.circular(999),
                                   child: Container(
-                                    height: 56,
+                                    height: 54,
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.35),
+                                      color: LumeColors.surfaceElevated,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                        color: Colors.white.withOpacity(0.50),
+                                        color: LumeColors.borderAccent,
                                         width: 1.2,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0x0A2B0B45),
+                                          color: Colors.black.withOpacity(0.25),
                                           blurRadius: 12,
                                           offset: const Offset(0, 4),
                                         ),
@@ -309,14 +298,14 @@ class GameBriefingScreen extends StatelessWidget {
                                     ),
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
-                                      children: const [
-                                        Icon(Icons.hub_rounded, color: Color(0xFF2F0C7A), size: 20),
-                                        SizedBox(width: 8),
+                                      children: [
+                                        Icon(Icons.wifi_rounded, color: LumeColors.primaryViolet, size: 20),
+                                        const SizedBox(width: 10),
                                         Text(
-                                          'Remote Play',
+                                          'Remote Play with Audio',
                                           style: TextStyle(
-                                            color: Color(0xFF2F0C7A),
-                                            fontWeight: FontWeight.w900,
+                                            color: LumeColors.textPrimary,
+                                            fontWeight: FontWeight.w800,
                                             fontSize: 15,
                                           ),
                                         ),
@@ -334,16 +323,16 @@ class GameBriefingScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.38),
+                          color: LumeColors.surface,
                           borderRadius: BorderRadius.circular(28),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.50),
+                            color: LumeColors.borderSubtle,
                             width: 1.0,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0x0A2B0B45),
-                              blurRadius: 16,
+                              color: Colors.black.withOpacity(0.30),
+                              blurRadius: 18,
                               offset: const Offset(0, 6),
                             ),
                           ],
@@ -351,11 +340,11 @@ class GameBriefingScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'How it works',
                               style: TextStyle(
                                 fontFamily: LumeTypography.headingFamily,
-                                color: Color(0xFF2F0C7A),
+                                color: LumeColors.textPrimary,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -364,7 +353,7 @@ class GameBriefingScreen extends StatelessWidget {
                             _buildBriefStep(
                               number: '1',
                               title: 'Prepare Players',
-                              explanation: 'Add everyone who is playing.',
+                              explanation: 'Add everyone at the table or join the online room.',
                             ),
                             _buildBriefStep(
                               number: '2',
@@ -374,7 +363,7 @@ class GameBriefingScreen extends StatelessWidget {
                             _buildBriefStep(
                               number: '3',
                               title: 'Secret Reveal',
-                              explanation: 'Pass the phone privately when secrets appear.',
+                              explanation: 'Pass the device privately when roles or words appear.',
                             ),
                           ],
                         ),
@@ -384,16 +373,16 @@ class GameBriefingScreen extends StatelessWidget {
                       const SizedBox(height: 14),
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.24),
+                          color: LumeColors.surface,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.40),
+                            color: LumeColors.borderSubtle,
                             width: 1.0,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0x082B0B45),
-                              blurRadius: 12,
+                              color: Colors.black.withOpacity(0.20),
+                              blurRadius: 14,
                               offset: const Offset(0, 4),
                             ),
                           ],
@@ -401,36 +390,37 @@ class GameBriefingScreen extends StatelessWidget {
                         child: Theme(
                           data: ThemeData().copyWith(
                             dividerColor: Colors.transparent,
-                            colorScheme: const ColorScheme.light(primary: Color(0xFF2F0C7A)),
+                            colorScheme: ColorScheme.dark(primary: LumeColors.primaryViolet),
                           ),
                           child: ExpansionTile(
                             tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
                             childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-                            title: const Text(
-                              'Full rules',
+                            title: Text(
+                              'Full rules & instructions',
                               style: TextStyle(
                                 fontFamily: LumeTypography.headingFamily,
-                                color: Color(0xFF2F0C7A),
+                                color: LumeColors.textPrimary,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            iconColor: const Color(0xFF2F0C7A),
-                            collapsedIconColor: const Color(0xFF6F3F96),
+                            iconColor: LumeColors.primaryViolet,
+                            collapsedIconColor: LumeColors.textSecondary,
                             children: [
                               Text(
                                 game.instructions,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: LumeTypography.bodyFamily,
-                                  color: Color(0xFF6F3F96),
+                                  color: LumeColors.textSecondary,
                                   fontSize: 14,
-                                  height: 1.5,
-                                  fontWeight: FontWeight.w600,
+                                  height: 1.55,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
+                      const SizedBox(height: 40),
                     ],
                   ),
                 ),
@@ -446,31 +436,24 @@ class GameBriefingScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.38),
+        color: LumeColors.surfaceElevated,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: Colors.white.withOpacity(0.50),
+          color: LumeColors.borderSubtle,
           width: 1.0,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0x082F0C7A),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: const Color(0xFF2F0C7A), size: 14),
+          Icon(icon, color: LumeColors.primaryViolet, size: 14),
           const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFF2F0C7A),
+            style: TextStyle(
+              color: LumeColors.softLavender,
               fontSize: 12,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -489,17 +472,18 @@ class GameBriefingScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 24,
-            height: 24,
+            width: 26,
+            height: 26,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFF2F0C7A),
+            decoration: BoxDecoration(
+              color: LumeColors.primaryViolet.withOpacity(0.20),
               shape: BoxShape.circle,
+              border: Border.all(color: LumeColors.primaryViolet.withOpacity(0.50), width: 1.0),
             ),
             child: Text(
               number,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: LumeColors.primaryViolet,
                 fontWeight: FontWeight.w900,
                 fontSize: 12,
               ),
@@ -512,8 +496,8 @@ class GameBriefingScreen extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Color(0xFF2F0C7A),
+                  style: TextStyle(
+                    color: LumeColors.textPrimary,
                     fontWeight: FontWeight.w800,
                     fontSize: 14,
                   ),
@@ -521,11 +505,11 @@ class GameBriefingScreen extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   explanation,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: LumeTypography.bodyFamily,
-                    color: Color(0xFF6F3F96),
+                    color: LumeColors.textSecondary,
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],

@@ -1,13 +1,18 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/theme/lume_colors.dart';
 import '../../core/theme/lume_typography.dart';
 import '../../main.dart';
 import '../../services/firebase_service.dart' hide snackbarKey;
 import 'home_screen.dart';
+
+enum NicknameThemeMode {
+  daylightParty,
+  midnightArcade,
+}
 
 class NicknameScreen extends StatefulWidget {
   const NicknameScreen({super.key});
@@ -24,6 +29,8 @@ class _NicknameScreenState extends State<NicknameScreen>
   late final AnimationController _exitController;
   final math.Random _random = math.Random();
   bool _isLoading = false;
+  NicknameThemeMode _themeMode = NicknameThemeMode.daylightParty;
+  double _diceTurns = 0.0;
 
   @override
   void initState() {
@@ -51,13 +58,37 @@ class _NicknameScreenState extends State<NicknameScreen>
     super.dispose();
   }
 
+  void _toggleTheme() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _themeMode = _themeMode == NicknameThemeMode.daylightParty
+          ? NicknameThemeMode.midnightArcade
+          : NicknameThemeMode.daylightParty;
+    });
+  }
+
+  void _rollDiceNickname() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _diceTurns += 1.0;
+    });
+    final nickname = _generateRandomNickname();
+    _nicknameController
+      ..text = nickname
+      ..selection = TextSelection.collapsed(offset: nickname.length);
+  }
+
   Future<void> _continueToHome() async {
     final enteredName = _nicknameController.text.trim();
 
     if (enteredName.isEmpty) {
       HapticFeedback.vibrate();
       snackbarKey.currentState?.showSnackBar(
-        const SnackBar(content: Text('Enter your nickname to continue.')),
+        const SnackBar(
+          content: Text('Enter your nickname or tap 🎲 to roll one!'),
+          backgroundColor: Color(0xFF2F0C7A),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
       return;
     }
@@ -78,6 +109,7 @@ class _NicknameScreenState extends State<NicknameScreen>
       snackbarKey.currentState?.showSnackBar(
         const SnackBar(
           content: Text('Could not save your name. Check your connection.'),
+          backgroundColor: LumeColors.danger,
         ),
       );
     }
@@ -170,45 +202,11 @@ class _NicknameScreenState extends State<NicknameScreen>
 
   @override
   Widget build(BuildContext context) {
-    return LumeNicknameScreen(
-      nicknameController: _nicknameController,
-      introController: _introController,
-      floatController: _floatController,
-      exitController: _exitController,
-      isLoading: _isLoading,
-      onEnter: _continueToHome,
-      onSkip: _skipForNow,
-    );
-  }
-}
-
-class LumeNicknameScreen extends StatelessWidget {
-  final TextEditingController nicknameController;
-  final AnimationController introController;
-  final AnimationController floatController;
-  final AnimationController exitController;
-  final bool isLoading;
-  final VoidCallback onEnter;
-  final VoidCallback onSkip;
-
-  const LumeNicknameScreen({
-    super.key,
-    required this.nicknameController,
-    required this.introController,
-    required this.floatController,
-    required this.exitController,
-    required this.isLoading,
-    required this.onEnter,
-    required this.onSkip,
-  });
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
       body: AnimatedBuilder(
-        animation: exitController,
+        animation: _exitController,
         builder: (context, child) {
-          final exit = Curves.easeOut.transform(exitController.value);
+          final exit = Curves.easeOut.transform(_exitController.value);
           return Opacity(
             opacity: 1 - (exit * 0.3),
             child: Transform.scale(scale: 1 - (exit * 0.012), child: child),
@@ -216,276 +214,378 @@ class LumeNicknameScreen extends StatelessWidget {
         },
         child: Stack(
           children: [
-            _LumeLightBackground(
+            // Responsive background based on active theme mode
+            Positioned.fill(
+              child: _LumePartyBackground(
+                themeMode: _themeMode,
+              ),
+            ),
+
+            // Top Header: Theme Mode Switcher
+            Positioned(
+              top: 16,
+              right: 20,
               child: SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final height = constraints.maxHeight;
-                    final isDesktop = width >= 900;
-
-                    if (isDesktop) {
-                      // A. Desktop Layout: Two columns (vertically centered content shell, no scrolling if h >= 720)
-                      final desktopContent = Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1180),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 64),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                // LEFT SIDE: Brand/Hero section
-                                Expanded(
-                                  flex: 48,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Natively painted Lume brand lockup (aligned left)
-                                      AnimatedBuilder(
-                                        animation: floatController,
-                                        builder: (context, child) {
-                                          final lift =
-                                              (floatController.value - 0.5) * 8;
-                                          return Transform.translate(
-                                            offset: Offset(0, lift),
-                                            child: child,
-                                          );
-                                        },
-                                        child: const _LumeBrandLockup(
-                                          scale: 1.0,
-                                          compact: false,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 56),
-                                      const SizedBox(
-                                        width: 440,
-                                        child: Text(
-                                          'Game night, made simple.',
-                                          style: TextStyle(
-                                            fontFamily:
-                                                LumeTypography.headingFamily,
-                                            color: Color(0xFF2F0C7A),
-                                            fontSize: 48,
-                                            fontWeight: FontWeight.w800,
-                                            height: 1.05,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 18),
-                                      const SizedBox(
-                                        width: 480,
-                                        child: Text(
-                                          'Pick a name, enter the table, and start playing with your friends.',
-                                          style: TextStyle(
-                                            color: Color(0xFF7A4CC2),
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.w500,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 36),
-                                      Row(
-                                        children: const [
-                                          _FeaturePill(text: 'No account'),
-                                          SizedBox(width: 12),
-                                          _FeaturePill(text: 'Offline first'),
-                                          SizedBox(width: 12),
-                                          _FeaturePill(text: 'Made for groups'),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 96),
-                                // RIGHT SIDE: Frosted form card
-                                SizedBox(
-                                  width: 470,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                        'Pick your nickname',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontFamily:
-                                              LumeTypography.headingFamily,
-                                          color: Color(0xFF2F0C7A),
-                                          fontSize: 36,
-                                          fontWeight: FontWeight.w800,
-                                          height: 1.1,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      const Text(
-                                        'This is how you’ll appear at the table.',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: Color(0xFF7A4CC2),
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 46),
-                                      _NicknameInputCapsule(
-                                        controller: nicknameController,
-                                        onSubmitted: onEnter,
-                                      ),
-                                      const SizedBox(height: 28),
-                                      _LumeYellowButton(
-                                        isLoading: isLoading,
-                                        onPressed: onEnter,
-                                      ),
-                                      const SizedBox(height: 38),
-                                      _SkipDivider(onPressed: onSkip),
-                                      const SizedBox(height: 34),
-                                      const _NoAccountFooter(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-
-                      if (height >= 720) {
-                        return SizedBox.expand(child: desktopContent);
-                      } else {
-                        return SingleChildScrollView(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(minHeight: height - 48),
-                            child: desktopContent,
-                          ),
-                        );
-                      }
-                    } else {
-                      // B. Mobile Layout: Centered column
-                      final isShort = height < 760;
-                      final spacingAfterLogo = isShort ? 32.0 : 64.0;
-                      final spacingBetweenInputAndButton =
-                          isShort ? 18.0 : 24.0;
-                      final spacingBeforeSkip = isShort ? 36.0 : 52.0;
-                      final spacingBeforeFooter = isShort ? 44.0 : 80.0;
-
-                      return Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 430),
-                          child: SingleChildScrollView(
-                            physics: const BouncingScrollPhysics(),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 20,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SizedBox(height: isShort ? 12 : 24),
-                                Center(
-                                  child: AnimatedBuilder(
-                                    animation: floatController,
-                                    builder: (context, child) {
-                                      final lift =
-                                          (floatController.value - 0.5) * 8;
-                                      return Transform.translate(
-                                        offset: Offset(0, lift),
-                                        child: child,
-                                      );
-                                    },
-                                    child: _LumeBrandLockup(
-                                      scale: isShort ? 0.82 : 1.0,
-                                      compact: true,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(height: spacingAfterLogo),
-                                const Text(
-                                  'Pick your nickname',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: LumeTypography.headingFamily,
-                                    color: Color(0xFF2F0C7A),
-                                    fontSize: 34,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.1,
-                                    shadows: [
-                                      Shadow(
-                                        color: Color(0xFFC38CFF),
-                                        blurRadius: 8,
-                                        offset: Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'This is how you’ll appear at the table.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Color(0xFF7A4CC2),
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.35,
-                                    shadows: [
-                                      Shadow(
-                                        color: Colors.white,
-                                        blurRadius: 6,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 38),
-                                _NicknameInputCapsule(
-                                  controller: nicknameController,
-                                  onSubmitted: onEnter,
-                                ),
-                                SizedBox(height: spacingBetweenInputAndButton),
-                                _LumeYellowButton(
-                                  isLoading: isLoading,
-                                  onPressed: onEnter,
-                                ),
-                                SizedBox(height: spacingBeforeSkip),
-                                _SkipDivider(onPressed: onSkip),
-                                SizedBox(height: spacingBeforeFooter),
-                                const _NoAccountFooter(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                  },
+                child: _ThemeTogglePill(
+                  themeMode: _themeMode,
+                  onToggle: _toggleTheme,
                 ),
               ),
             ),
-            // Position proof marker as a fixed floating layer at the bottom center to prevent scrolling
-            const Positioned(
-              bottom: 8,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Opacity(
-                  opacity: 0.35,
-                  child: Text(
-                    'Nickname UI v3 active',
-                    style: TextStyle(
-                      color: Color(0xFF7A4CC2),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
+
+            // Main Content Area
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final height = constraints.maxHeight;
+                  final isDesktop = width >= 900;
+                  final isShort = height < 760;
+
+                  if (isDesktop) {
+                    return _buildDesktopLayout(context, isShort);
+                  } else {
+                    return _buildMobileLayout(context, isShort);
+                  }
+                },
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopLayout(BuildContext context, bool isShort) {
+    final isDark = _themeMode == NicknameThemeMode.midnightArcade;
+    final primaryTextColor =
+        isDark ? LumeColors.textPrimary : const Color(0xFF2F0C7A);
+    final secondaryTextColor =
+        isDark ? LumeColors.softLavender : const Color(0xFF7A4CC2);
+
+    final desktopContent = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1180),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 64),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // LEFT: Brand & Party Vibe Intro
+              Expanded(
+                flex: 48,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedBuilder(
+                      animation: _floatController,
+                      builder: (context, child) {
+                        final lift = (_floatController.value - 0.5) * 8;
+                        return Transform.translate(
+                          offset: Offset(0, lift),
+                          child: child,
+                        );
+                      },
+                      child: const _LumeBrandLockup(
+                        scale: 1.0,
+                        compact: false,
+                      ),
+                    ),
+                    const SizedBox(height: 48),
+                    Text(
+                      'Game night,\nmade simple.',
+                      style: TextStyle(
+                        fontFamily: LumeTypography.headingFamily,
+                        color: primaryTextColor,
+                        fontSize: 48,
+                        fontWeight: FontWeight.w900,
+                        height: 1.05,
+                        letterSpacing: -1.0,
+                        shadows: isDark
+                            ? [
+                                const Shadow(
+                                  color: Color(0x669B78FF),
+                                  blurRadius: 16,
+                                  offset: Offset(0, 4),
+                                ),
+                              ]
+                            : [
+                                const Shadow(
+                                  color: Color(0x33C38CFF),
+                                  blurRadius: 12,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Pick a name, enter the table, and start playing word & social games with friends.',
+                      style: TextStyle(
+                        fontFamily: LumeTypography.bodyFamily,
+                        color: secondaryTextColor,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w500,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 36),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: [
+                        _FeaturePill(
+                          text: 'No account needed',
+                          isDark: isDark,
+                        ),
+                        _FeaturePill(
+                          text: '100% Offline first',
+                          isDark: isDark,
+                        ),
+                        _FeaturePill(
+                          text: 'Made for groups',
+                          isDark: isDark,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 80),
+              // RIGHT: Frosted Form Card
+              SizedBox(
+                width: 460,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 36,
+                    vertical: 40,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0x331E1238)
+                        : Colors.white.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0x4D9B78FF)
+                          : Colors.white.withValues(alpha: 0.75),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDark
+                            ? const Color(0x40000000)
+                            : const Color(0x227B35E8),
+                        blurRadius: 36,
+                        offset: const Offset(0, 16),
+                      ),
+                    ],
+                  ),
+                  child: _buildFormCard(isDesktop: true),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: desktopContent,
+    );
+  }
+
+  Widget _buildMobileLayout(BuildContext context, bool isShort) {
+    final spacingAfterLogo = isShort ? 24.0 : 44.0;
+    final spacingBetweenInputAndButton = isShort ? 16.0 : 22.0;
+    final spacingBeforeSkip = isShort ? 24.0 : 36.0;
+    final spacingBeforeFooter = isShort ? 28.0 : 44.0;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 20,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: isShort ? 8 : 16),
+              Center(
+                child: AnimatedBuilder(
+                  animation: _floatController,
+                  builder: (context, child) {
+                    final lift = (_floatController.value - 0.5) * 8;
+                    return Transform.translate(
+                      offset: Offset(0, lift),
+                      child: child,
+                    );
+                  },
+                  child: _LumeBrandLockup(
+                    scale: isShort ? 0.85 : 1.0,
+                    compact: true,
+                  ),
+                ),
+              ),
+              SizedBox(height: spacingAfterLogo),
+              _buildFormCard(isDesktop: false),
+              SizedBox(height: spacingBetweenInputAndButton),
+              _LumeYellowButton(
+                isLoading: _isLoading,
+                onPressed: _continueToHome,
+              ),
+              SizedBox(height: spacingBeforeSkip),
+              _SkipDivider(
+                isDark: _themeMode == NicknameThemeMode.midnightArcade,
+                onPressed: _skipForNow,
+              ),
+              SizedBox(height: spacingBeforeFooter),
+              _NoAccountFooter(
+                isDark: _themeMode == NicknameThemeMode.midnightArcade,
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFormCard({required bool isDesktop}) {
+    final isDark = _themeMode == NicknameThemeMode.midnightArcade;
+    final primaryTextColor =
+        isDark ? LumeColors.textPrimary : const Color(0xFF2F0C7A);
+    final secondaryTextColor =
+        isDark ? LumeColors.softLavender : const Color(0xFF7A4CC2);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Pick your nickname',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: LumeTypography.headingFamily,
+            color: primaryTextColor,
+            fontSize: isDesktop ? 34 : 30,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.5,
+            shadows: isDark
+                ? [
+                    const Shadow(
+                      color: Color(0x669B78FF),
+                      blurRadius: 12,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : [
+                    const Shadow(
+                      color: Color(0x33C38CFF),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'This is how you’ll appear at the table.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: LumeTypography.bodyFamily,
+            color: secondaryTextColor,
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 32),
+        _NicknameInputCapsule(
+          controller: _nicknameController,
+          isDark: isDark,
+          diceTurns: _diceTurns,
+          onDiceTap: _rollDiceNickname,
+          onSubmitted: _continueToHome,
+        ),
+        if (isDesktop) ...[
+          const SizedBox(height: 24),
+          _LumeYellowButton(
+            isLoading: _isLoading,
+            onPressed: _continueToHome,
+          ),
+          const SizedBox(height: 28),
+          _SkipDivider(
+            isDark: isDark,
+            onPressed: _skipForNow,
+          ),
+          const SizedBox(height: 24),
+          _NoAccountFooter(isDark: isDark),
+        ],
+      ],
+    );
+  }
+}
+
+class _ThemeTogglePill extends StatelessWidget {
+  final NicknameThemeMode themeMode;
+  final VoidCallback onToggle;
+
+  const _ThemeTogglePill({
+    required this.themeMode,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = themeMode == NicknameThemeMode.midnightArcade;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0x339B78FF)
+                : Colors.white.withValues(alpha: 0.40),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0x669B78FF)
+                  : Colors.white.withValues(alpha: 0.80),
+              width: 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: isDark
+                    ? const Color(0x339B78FF)
+                    : Colors.white.withValues(alpha: 0.25),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                isDark ? '🌙 Midnight Arcade' : '☀️ Party Daylight',
+                style: TextStyle(
+                  fontFamily: LumeTypography.bodyFamily,
+                  color: isDark ? Colors.white : const Color(0xFF2F0C7A),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -500,8 +600,7 @@ class _LumeBrandLockup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The cropped image size is 624x550, meaning width / height aspect ratio is 1.135
-    final width = (compact ? 180.0 : 230.0) * scale;
+    final width = (compact ? 190.0 : 240.0) * scale;
     final height = width / 1.135;
 
     final imageWidget = Image.asset(
@@ -511,10 +610,12 @@ class _LumeBrandLockup extends StatelessWidget {
       fit: BoxFit.contain,
       alignment: compact ? Alignment.center : Alignment.centerLeft,
       errorBuilder: (context, error, stackTrace) {
-        return const Icon(
-          Icons.diamond_rounded,
-          color: Color(0xFF2F0C7A),
-          size: 72,
+        return SizedBox(
+          width: width,
+          height: height,
+          child: CustomPaint(
+            painter: CrystalPainter(),
+          ),
         );
       },
     );
@@ -529,61 +630,83 @@ class _LumeBrandLockup extends StatelessWidget {
 
 class _FeaturePill extends StatelessWidget {
   final String text;
-  const _FeaturePill({required this.text});
+  final bool isDark;
+
+  const _FeaturePill({
+    required this.text,
+    required this.isDark,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 22),
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.25),
+        color: isDark
+            ? const Color(0x2E9B78FF)
+            : Colors.white.withValues(alpha: 0.32),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withOpacity(0.62), width: 1.2),
+        border: Border.all(
+          color: isDark
+              ? const Color(0x4D9B78FF)
+              : Colors.white.withValues(alpha: 0.70),
+          width: 1.2,
+        ),
       ),
       child: Text(
         text,
-        style: const TextStyle(
-          color: Color(0xFF3A167C),
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+        style: TextStyle(
+          fontFamily: LumeTypography.bodyFamily,
+          color: isDark ? LumeColors.textPrimary : const Color(0xFF3A167C),
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
   }
 }
 
-class _LumeLightBackground extends StatelessWidget {
-  final Widget child;
+class _LumePartyBackground extends StatelessWidget {
+  final NicknameThemeMode themeMode;
 
-  const _LumeLightBackground({required this.child});
+  const _LumePartyBackground({required this.themeMode});
 
   @override
   Widget build(BuildContext context) {
+    final isDark = themeMode == NicknameThemeMode.midnightArcade;
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
 
     return Stack(
       children: [
-        // 1. Light Lavender Base Gradient
+        // 1. Base Gradient
         Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFF8D8FF), // Top
-                Color(0xFFE6B8FF), // Upper middle
-                Color(0xFFC894FF), // Middle
-                Color(0xFF9B63FF), // Lower middle
-                Color(0xFF7632EF), // Bottom
-              ],
+              colors: isDark
+                  ? const [
+                      Color(0xFF0F0728),
+                      Color(0xFF160B35),
+                      Color(0xFF1D0E44),
+                      Color(0xFF110729),
+                    ]
+                  : const [
+                      Color(0xFFF8D8FF), // Top
+                      Color(0xFFE6B8FF), // Upper middle
+                      Color(0xFFC894FF), // Middle
+                      Color(0xFF9B63FF), // Lower middle
+                      Color(0xFF7632EF), // Bottom
+                    ],
             ),
           ),
         ),
-        // 2. Full-Screen Positioned Orbs & Blooms
-        // Top-left large pale orb
+
+        // 2. Large ambient glowing orbs
+        // Top-left large orb
         Positioned(
           left: -180,
           top: -170,
@@ -592,10 +715,14 @@ class _LumeLightBackground extends StatelessWidget {
             height: 440,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.35),
+              color: isDark
+                  ? const Color(0xFF6B42E8).withValues(alpha: 0.28)
+                  : Colors.white.withValues(alpha: 0.38),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.white.withOpacity(0.45),
+                  color: isDark
+                      ? const Color(0xFF9B78FF).withValues(alpha: 0.25)
+                      : Colors.white.withValues(alpha: 0.45),
                   blurRadius: 90,
                   spreadRadius: 20,
                 ),
@@ -603,34 +730,42 @@ class _LumeLightBackground extends StatelessWidget {
             ),
           ),
         ),
-        // Right-side orb
+
+        // Right side vibrant orb
         Positioned(
           right: -100,
           top: screenHeight * 0.25,
           child: Container(
-            width: 140,
-            height: 140,
+            width: 160,
+            height: 160,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFFF2C8FF), Color(0xFFB971FF)],
+                colors: isDark
+                    ? const [Color(0xFF6B42E8), Color(0xFF38148C)]
+                    : const [Color(0xFFF2C8FF), Color(0xFFB971FF)],
               ),
               border: Border.all(
-                color: Colors.white.withOpacity(0.50), // #FFFFFF80
+                color: isDark
+                    ? const Color(0x669B78FF)
+                    : Colors.white.withValues(alpha: 0.50),
                 width: 1.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.white.withOpacity(0.31), // #FFFFFF50
-                  blurRadius: 30,
+                  color: isDark
+                      ? const Color(0x446B42E8)
+                      : Colors.white.withValues(alpha: 0.32),
+                  blurRadius: 32,
                 ),
               ],
             ),
           ),
         ),
-        // Bottom-right huge purple orb
+
+        // Bottom-right huge orb
         Positioned(
           right: -190,
           bottom: -170,
@@ -639,124 +774,92 @@ class _LumeLightBackground extends StatelessWidget {
             height: 420,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFFC478FF), Color(0xFF7134EF)],
+                colors: isDark
+                    ? const [Color(0xFF4A1E9E), Color(0xFF1F0B4A)]
+                    : const [Color(0xFFC478FF), Color(0xFF7134EF)],
               ),
               border: Border.all(
-                color: Colors.white.withOpacity(0.44), // #FFFFFF70
+                color: isDark
+                    ? const Color(0x4D9B78FF)
+                    : Colors.white.withValues(alpha: 0.45),
                 width: 1.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.white.withOpacity(0.25), // #FFFFFF40
+                  color: isDark
+                      ? const Color(0x334A1E9E)
+                      : Colors.white.withValues(alpha: 0.25),
                   blurRadius: 45,
                 ),
               ],
             ),
           ),
         ),
-        // Soft white bloom behind center-left
-        Positioned(
-          top: screenHeight * 0.35,
-          left: screenWidth * 0.15 - 130,
-          child: Container(
-            width: 260,
-            height: 260,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.white.withOpacity(0.20),
-                  blurRadius: 80,
-                  spreadRadius: 20,
-                ),
-              ],
-            ),
-          ),
-        ),
-        // Soft purple glow behind form (on right side on desktop, center on mobile)
-        Positioned(
-          bottom: screenHeight * 0.20,
-          right:
-              screenWidth >= 900
-                  ? (screenWidth * 0.25 - 210)
-                  : (screenWidth / 2 - 210),
-          child: Container(
-            width: 420,
-            height: 420,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.05),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.white.withOpacity(0.05),
-                  blurRadius: 90,
-                  spreadRadius: 30,
-                ),
-              ],
-            ),
-          ),
-        ),
-        // 3. Subtle Sparkles
-        // Sparkle 1: left 8%, top 24%
+
+        // 3. Twinkle Stars
         Positioned(
           left: screenWidth * 0.08,
-          top: screenHeight * 0.24,
-          child: const Opacity(
+          top: screenHeight * 0.22,
+          child: Opacity(
             opacity: 0.85,
-            child: Icon(Icons.star_rounded, color: Colors.white, size: 14),
+            child: Icon(
+              Icons.star_rounded,
+              color: isDark ? const Color(0xFFFFE66D) : Colors.white,
+              size: 14,
+            ),
           ),
         ),
-        // Sparkle 2: left 20%, top 16%
         Positioned(
-          left: screenWidth * 0.20,
-          top: screenHeight * 0.16,
-          child: const Opacity(
+          left: screenWidth * 0.22,
+          top: screenHeight * 0.14,
+          child: Opacity(
             opacity: 0.75,
-            child: Icon(Icons.star_rounded, color: Colors.white, size: 10),
+            child: Icon(
+              Icons.star_rounded,
+              color: isDark ? const Color(0xFF9B78FF) : Colors.white,
+              size: 11,
+            ),
           ),
         ),
-        // Sparkle 3: right 12%, top 18%
         Positioned(
           right: screenWidth * 0.12,
           top: screenHeight * 0.18,
-          child: const Opacity(
+          child: Opacity(
             opacity: 0.80,
-            child: Icon(Icons.star_rounded, color: Colors.white, size: 12),
+            child: Icon(
+              Icons.star_rounded,
+              color: isDark ? const Color(0xFF48B8FF) : Colors.white,
+              size: 13,
+            ),
           ),
         ),
-        // Sparkle 4: right 8%, top 45%
         Positioned(
           right: screenWidth * 0.08,
           top: screenHeight * 0.45,
-          child: const Opacity(
+          child: Opacity(
             opacity: 0.90,
-            child: Icon(Icons.star_rounded, color: Colors.white, size: 16),
+            child: Icon(
+              Icons.star_rounded,
+              color: isDark ? const Color(0xFFFFE66D) : Colors.white,
+              size: 16,
+            ),
           ),
         ),
-        // Sparkle 5: left 12%, bottom 35%
         Positioned(
           left: screenWidth * 0.12,
-          bottom: screenHeight * 0.35,
-          child: const Opacity(
+          bottom: screenHeight * 0.32,
+          child: Opacity(
             opacity: 0.78,
-            child: Icon(Icons.star_rounded, color: Colors.white, size: 11),
+            child: Icon(
+              Icons.star_rounded,
+              color: isDark ? const Color(0xFF9B78FF) : Colors.white,
+              size: 12,
+            ),
           ),
         ),
-        // Sparkle 6: safely placed in the center horizontal gap
-        Positioned(
-          right: screenWidth * 0.45,
-          bottom: screenHeight * 0.24,
-          child: const Opacity(
-            opacity: 0.65,
-            child: Icon(Icons.star_rounded, color: Colors.white, size: 9),
-          ),
-        ),
-        // Main Content Child
-        child,
       ],
     );
   }
@@ -764,10 +867,16 @@ class _LumeLightBackground extends StatelessWidget {
 
 class _NicknameInputCapsule extends StatelessWidget {
   final TextEditingController controller;
+  final bool isDark;
+  final double diceTurns;
+  final VoidCallback onDiceTap;
   final VoidCallback onSubmitted;
 
   const _NicknameInputCapsule({
     required this.controller,
+    required this.isDark,
+    required this.diceTurns,
+    required this.onDiceTap,
     required this.onSubmitted,
   });
 
@@ -775,24 +884,30 @@ class _NicknameInputCapsule extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 78,
-      padding: const EdgeInsets.symmetric(horizontal: 28),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.50), // Frosted white fill (#FFFFFF80)
+        color: isDark
+            ? const Color(0x33170B30)
+            : Colors.white.withValues(alpha: 0.52),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: Colors.white.withOpacity(
-            0.85,
-          ), // White with 85% opacity (#FFFFFFD9)
+          color: isDark
+              ? const Color(0x669B78FF)
+              : Colors.white.withValues(alpha: 0.85),
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.white.withOpacity(0.31), // #FFFFFF50
+            color: isDark
+                ? const Color(0x40000000)
+                : Colors.white.withValues(alpha: 0.32),
             blurRadius: 22,
             offset: const Offset(0, 6),
           ),
           BoxShadow(
-            color: const Color(0xFF7B35E8).withOpacity(0.12),
+            color: isDark
+                ? const Color(0x339B78FF)
+                : const Color(0xFF7B35E8).withValues(alpha: 0.14),
             blurRadius: 28,
             offset: const Offset(0, 10),
           ),
@@ -801,30 +916,37 @@ class _NicknameInputCapsule extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.person_outline_rounded,
-            color: Color(0xFF9B6BE8),
-            size: 32,
+            color: isDark ? LumeColors.primaryViolet : const Color(0xFF9B6BE8),
+            size: 30,
+          ),
+          const SizedBox(width: 14),
+          Container(
+            width: 1.5,
+            height: 36,
+            color: isDark ? const Color(0x4D9B78FF) : const Color(0xFFCBA8F3),
           ),
           const SizedBox(width: 16),
-          // Vertical divider
-          Container(width: 1.5, height: 38, color: const Color(0xFFCBA8F3)),
-          const SizedBox(width: 18),
           Expanded(
             child: TextField(
               controller: controller,
               textAlignVertical: TextAlignVertical.center,
               onSubmitted: (_) => onSubmitted(),
-              style: const TextStyle(
-                color: Color(0xFF2F0C7A),
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
+              style: TextStyle(
+                fontFamily: LumeTypography.bodyFamily,
+                color: isDark ? LumeColors.textPrimary : const Color(0xFF2F0C7A),
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Enter your nickname',
                 hintStyle: TextStyle(
-                  color: Color(0xFFB08BDF),
-                  fontSize: 22,
+                  fontFamily: LumeTypography.bodyFamily,
+                  color: isDark
+                      ? LumeColors.textMuted
+                      : const Color(0xFFB08BDF),
+                  fontSize: 19,
                   fontWeight: FontWeight.w500,
                 ),
                 border: InputBorder.none,
@@ -834,9 +956,49 @@ class _NicknameInputCapsule extends StatelessWidget {
                 errorBorder: InputBorder.none,
                 focusedErrorBorder: InputBorder.none,
                 filled: false,
-                fillColor: Colors.transparent,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          // Interactive Dice Shuffle Button
+          Semantics(
+            button: true,
+            label: 'Roll random nickname',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onDiceTap,
+                borderRadius: BorderRadius.circular(999),
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: AnimatedRotation(
+                    turns: diceTurns,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOutBack,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0x449B78FF)
+                            : Colors.white.withValues(alpha: 0.60),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0x809B78FF)
+                              : Colors.white,
+                          width: 1.2,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        '🎲',
+                        style: TextStyle(fontSize: 20),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -846,76 +1008,94 @@ class _NicknameInputCapsule extends StatelessWidget {
   }
 }
 
-class _LumeYellowButton extends StatelessWidget {
+class _LumeYellowButton extends StatefulWidget {
   final bool isLoading;
   final VoidCallback onPressed;
 
-  const _LumeYellowButton({required this.isLoading, required this.onPressed});
+  const _LumeYellowButton({
+    required this.isLoading,
+    required this.onPressed,
+  });
+
+  @override
+  State<_LumeYellowButton> createState() => _LumeYellowButtonState();
+}
+
+class _LumeYellowButtonState extends State<_LumeYellowButton> {
+  bool _isPressed = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 78,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFFFFF35A), // Left
-            Color(0xFFFFD21F), // Right
+    return AnimatedScale(
+      scale: _isPressed ? 0.96 : 1.0,
+      duration: const Duration(milliseconds: 100),
+      child: Container(
+        height: 78,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFFFF35A), // Left electric yellow
+              Color(0xFFFFD21F), // Right warm gold
+            ],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFFB800).withValues(alpha: 0.45),
+              blurRadius: 30,
+              offset: const Offset(0, 10),
+            ),
+            BoxShadow(
+              color: Colors.white.withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
           ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFFFB800).withOpacity(0.40),
-            blurRadius: 30,
-            offset: const Offset(0, 10),
-          ),
-          BoxShadow(
-            color: Colors.white.withOpacity(0.30),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: isLoading ? null : onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Spacer(flex: 2),
-                if (isLoading)
-                  const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 3,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFF1B1230),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onHighlightChanged: (val) => setState(() => _isPressed = val),
+            onTap: widget.isLoading ? null : widget.onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (widget.isLoading)
+                    const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3.0,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Color(0xFF1B1230),
+                        ),
+                      ),
+                    )
+                  else
+                    const Flexible(
+                      child: Text(
+                        'Enter the table',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: LumeTypography.headingFamily,
+                          color: Color(0xFF1B1230),
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                        ),
                       ),
                     ),
-                  )
-                else
-                  const Text(
-                    'Enter the table',
-                    style: TextStyle(
-                      color: Color(0xFF1B1230),
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.2,
-                    ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF1B1230),
+                    size: 28,
                   ),
-                const Spacer(flex: 1),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Color(0xFF1B1230),
-                  size: 30,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -925,9 +1105,13 @@ class _LumeYellowButton extends StatelessWidget {
 }
 
 class _SkipDivider extends StatelessWidget {
+  final bool isDark;
   final VoidCallback onPressed;
 
-  const _SkipDivider({required this.onPressed});
+  const _SkipDivider({
+    required this.isDark,
+    required this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -935,7 +1119,12 @@ class _SkipDivider extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Expanded(
-          child: Container(height: 1, color: Colors.white.withOpacity(0.70)),
+          child: Container(
+            height: 1,
+            color: isDark
+                ? const Color(0x339B78FF)
+                : Colors.white.withValues(alpha: 0.70),
+          ),
         ),
         Semantics(
           button: true,
@@ -954,12 +1143,15 @@ class _SkipDivider extends StatelessWidget {
                 child: Text(
                   'Skip for now',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.92),
-                    fontSize: 20,
+                    fontFamily: LumeTypography.bodyFamily,
+                    color: isDark
+                        ? LumeColors.softLavender
+                        : Colors.white.withValues(alpha: 0.94),
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     shadows: [
                       Shadow(
-                        color: const Color(0xFF7B35E8).withOpacity(0.60),
+                        color: const Color(0xFF7B35E8).withValues(alpha: 0.60),
                         blurRadius: 10,
                         offset: const Offset(0, 1),
                       ),
@@ -971,7 +1163,12 @@ class _SkipDivider extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Container(height: 1, color: Colors.white.withOpacity(0.70)),
+          child: Container(
+            height: 1,
+            color: isDark
+                ? const Color(0x339B78FF)
+                : Colors.white.withValues(alpha: 0.70),
+          ),
         ),
       ],
     );
@@ -979,43 +1176,58 @@ class _SkipDivider extends StatelessWidget {
 }
 
 class _NoAccountFooter extends StatelessWidget {
-  const _NoAccountFooter();
+  final bool isDark;
+
+  const _NoAccountFooter({required this.isDark});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Icon(
-          Icons.verified_user_outlined,
-          color: Colors.white.withOpacity(0.90),
-          size: 24,
-          shadows: [
-            Shadow(
-              color: const Color(0xFF7B35E8).withOpacity(0.50),
-              blurRadius: 8,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
-        const SizedBox(width: 10),
-        Text(
-          'No account needed.',
-          style: TextStyle(
-            color: Colors.white.withOpacity(0.90),
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            shadows: [
-              Shadow(
-                color: const Color(0xFF7B35E8).withOpacity(0.50),
-                blurRadius: 8,
-                offset: const Offset(0, 1),
-              ),
-            ],
+    final textColor = isDark
+        ? LumeColors.textMuted
+        : Colors.white.withValues(alpha: 0.92);
+
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Icon(
+            Icons.verified_user_outlined,
+            color: textColor,
+            size: 20,
+            shadows: isDark
+                ? null
+                : [
+                    Shadow(
+                      color: const Color(0xFF7B35E8).withValues(alpha: 0.50),
+                      blurRadius: 8,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
           ),
-        ),
-      ],
+          Text(
+            'No account needed · Play instantly',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: LumeTypography.bodyFamily,
+              color: textColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              shadows: isDark
+                  ? null
+                  : [
+                      Shadow(
+                        color: const Color(0xFF7B35E8).withValues(alpha: 0.50),
+                        blurRadius: 8,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1054,10 +1266,9 @@ class CrystalPainter extends CustomPainter {
 
       canvas.drawPath(path, paint);
 
-      // Highlight lines
       final strokePaint =
           Paint()
-            ..color = Colors.white.withOpacity(0.26)
+            ..color = Colors.white.withValues(alpha: 0.26)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 0.8;
       canvas.drawPath(path, strokePaint);
@@ -1102,8 +1313,4 @@ class CrystalPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class LumeAssets {
-  static const crystal = 'assets/images/lume_crystal.png';
 }

@@ -23,7 +23,8 @@ class Participant {
 
 class VoiceService with WidgetsBindingObserver {
   RtcEngine? _engine;
-  final String appId = "b44118e35a7149e3bd7a4065ac162546";
+  static const String _defaultAppId = "b44118e35a7149e3bd7a4065ac162546";
+  final String appId = const String.fromEnvironment('AGORA_APP_ID', defaultValue: _defaultAppId);
 
   VoiceService() {
     WidgetsBinding.instance.addObserver(this);

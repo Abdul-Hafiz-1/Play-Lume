@@ -539,8 +539,12 @@ class _MafiaNightScreenState extends State<MafiaNightScreen> with TickerProvider
           final r = widget.session.roles[p]!;
           return r == 'MAFIA' || r == 'SILENCER' || r == 'DISGUISER' || r == 'SABOTEUR';
         }).toList();
+        final hasDetective = widget.session.roles.values.contains('DETECTIVE');
         return _buildTargetSelectionList(
           targets: mafiaMembers,
+          subtitle: hasDetective
+              ? "SELECT MAFIA MEMBER TO SHIELD FROM DETECTIVE"
+              : "SELECT MAFIA ALLY TO RECEIVE COVER (NO DETECTIVE IN VALLEY)",
           onSelected: (target) => _showConfirmationDialog(target, () => _submitAction(target)),
         );
       case 'SABOTEUR':
@@ -736,15 +740,30 @@ class _MafiaNightScreenState extends State<MafiaNightScreen> with TickerProvider
   }
 
   Widget _buildSaboteurSystemSelector() {
-    final list = ['Doctor', 'Detective', 'Mimic', 'Reporter', 'Player'];
+    final sessionRoles = widget.session.roles.values.toSet();
+    final systemOptions = [
+      {'id': 'Doctor', 'name': 'Jam Doctor Network', 'active': sessionRoles.contains('DOCTOR')},
+      {'id': 'Detective', 'name': 'Jam Detective Channel', 'active': sessionRoles.contains('DETECTIVE')},
+      {'id': 'Mimic', 'name': 'Jam Mimic Frequency', 'active': sessionRoles.contains('MIMIC')},
+      {'id': 'Reporter', 'name': 'Jam Reporter Wire', 'active': sessionRoles.contains('REPORTER')},
+      {'id': 'Player', 'name': 'Jam Specific Operative', 'active': true},
+    ];
+
     return Column(
       children: [
-        const Text("SELECT SYSTEM TO JAM TONIGHT", style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 11, fontWeight: FontWeight.bold)),
+        const Text(
+          "SELECT SYSTEM TO JAM TONIGHT",
+          style: TextStyle(color: Color(0xFFC9A8D9), fontSize: 11, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 10),
         Expanded(
           child: ListView(
             physics: const BouncingScrollPhysics(),
-            children: list.map((sys) {
+            children: systemOptions.map((opt) {
+              final sys = opt['id'] as String;
+              final name = opt['name'] as String;
+              final isActive = opt['active'] as bool;
+
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: InkWell(
@@ -759,17 +778,46 @@ class _MafiaNightScreenState extends State<MafiaNightScreen> with TickerProvider
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     decoration: BoxDecoration(
                       color: const Color(0xFF11051D).withOpacity(0.65),
-                      border: Border.all(color: const Color(0x33E11D48)),
+                      border: Border.all(
+                        color: isActive ? const Color(0x66E11D48) : const Color(0x1FBAA1D4),
+                      ),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          sys == 'Player' ? "Individual Player" : "Jam $sys",
-                          style: const TextStyle(color: Color(0xFFF8EAFF), fontWeight: FontWeight.bold, fontSize: 13),
+                        Row(
+                          children: [
+                            Icon(
+                              isActive ? Icons.wifi_tethering_error_rounded : Icons.signal_cellular_off_rounded,
+                              color: isActive ? const Color(0xFFE11D48) : const Color(0xFF7E7394),
+                              size: 16,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              name,
+                              style: TextStyle(
+                                color: isActive ? const Color(0xFFF8EAFF) : const Color(0xFF8E7D9E),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
                         ),
-                        const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFFC9A8D9), size: 12),
+                        if (!isActive && sys != 'Player')
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              "Not In Game",
+                              style: TextStyle(color: Color(0xFF7E7394), fontSize: 9, fontWeight: FontWeight.w600),
+                            ),
+                          )
+                        else
+                          const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFFC9A8D9), size: 12),
                       ],
                     ),
                   ),

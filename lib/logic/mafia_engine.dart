@@ -236,9 +236,86 @@ class MafiaRole {
     ),
   ];
 
+  static const List<RoleDependencyRule> dependencyRules = [
+    RoleDependencyRule(
+      roleId: 'DISGUISER',
+      targetRoleName: 'Disguiser',
+      requiredPrerequisites: ['DETECTIVE'],
+      prerequisiteNames: 'Detective',
+      description: 'Disguiser hides Mafia from Detective scans. Without a Detective, Disguiser has no purpose.',
+    ),
+    RoleDependencyRule(
+      roleId: 'MIMIC',
+      targetRoleName: 'Mimic',
+      requiredPrerequisites: ['DOCTOR', 'DETECTIVE', 'REPORTER', 'VOTE_BLOCKER'],
+      prerequisiteNames: 'Doctor, Detective, Reporter, or Vote Blocker',
+      description: 'Mimic copies active Town night abilities. Without active Town roles, Mimic has nothing to copy.',
+    ),
+    RoleDependencyRule(
+      roleId: 'SABOTEUR',
+      targetRoleName: 'Saboteur',
+      requiredPrerequisites: ['DOCTOR', 'DETECTIVE', 'MIMIC', 'REPORTER'],
+      prerequisiteNames: 'Doctor, Detective, Mimic, or Reporter',
+      description: 'Saboteur jams Town systems. Without targetable systems, Saboteur has nothing to jam.',
+    ),
+  ];
+
   static MafiaRole getRole(String roleId) {
     return allRoles.firstWhere((r) => r.id == roleId, orElse: () => allRoles.last);
   }
+
+  /// Checks if any role in the deck has unmet dependencies.
+  static List<String> checkMissingDependencies(Map<String, int> roleCounts) {
+    final warnings = <String>[];
+    for (var rule in dependencyRules) {
+      final count = roleCounts[rule.roleId] ?? 0;
+      if (count > 0) {
+        final hasPrereq = rule.requiredPrerequisites.any((prereq) => (roleCounts[prereq] ?? 0) > 0);
+        if (!hasPrereq) {
+          warnings.add("${rule.targetRoleName} needs ${rule.prerequisiteNames}. ${rule.description}");
+        }
+      }
+    }
+    return warnings;
+  }
+
+  /// Auto-resolves dependencies by adding missing prerequisite roles and balancing villagers.
+  static Map<String, int> autoFixDependencies(Map<String, int> currentCounts, int totalPlayers) {
+    final updated = Map<String, int>.from(currentCounts);
+    for (var rule in dependencyRules) {
+      final count = updated[rule.roleId] ?? 0;
+      if (count > 0) {
+        final hasPrereq = rule.requiredPrerequisites.any((prereq) => (updated[prereq] ?? 0) > 0);
+        if (!hasPrereq) {
+          final primary = rule.requiredPrerequisites.first;
+          updated[primary] = (updated[primary] ?? 0) + 1;
+        }
+      }
+    }
+    final nonVillagers = updated.entries.where((e) => e.key != 'VILLAGER').fold(0, (s, e) => s + e.value);
+    if (nonVillagers <= totalPlayers) {
+      updated['VILLAGER'] = totalPlayers - nonVillagers;
+    } else {
+      updated['VILLAGER'] = 0;
+    }
+    return updated;
+  }
+}
+
+class RoleDependencyRule {
+  final String roleId;
+  final String targetRoleName;
+  final List<String> requiredPrerequisites;
+  final String prerequisiteNames;
+  final String description;
+
+  const RoleDependencyRule({
+    required this.roleId,
+    required this.targetRoleName,
+    required this.requiredPrerequisites,
+    required this.prerequisiteNames,
+    required this.description,
+  });
 }
 
 class MafiaSession {
@@ -371,7 +448,7 @@ class MafiaSession {
 
     for (var p in alive) {
       if (roles[p] == 'SABOTEUR' && nightTargets[p] != null && nightTargets[p] != 'NONE') {
-        final sys = saboteurTargetSystem[p];
+        final sys = saboteurTargetSystem[p] ?? (nightTargets[p] == 'ACTIVATE' ? 'Doctor' : nightTargets[p]);
         if (sys != null) {
           saboteurCharges[p] = (saboteurCharges[p] ?? 2) - 1;
           saboteurLastUsed[p] = currentRound;
@@ -467,7 +544,7 @@ class MafiaSession {
           if (success) {
             collectorDecrypted[p] ??= {};
             collectorDecrypted[p]!.add(target);
-            if (collectorDecrypted[p]!.length >= 3) {
+            if (collectorDecrypted[p]!.length >= (allPlayers.length <= 4 ? 1 : 3)) {
               collectorWinners.add(p);
             }
           }
@@ -656,32 +733,14 @@ class MafiaSession {
     String suspectName = mafiaMembers.isNotEmpty ? mafiaMembers[rand.nextInt(mafiaMembers.length)] : "Unknown";
 
     final List<String> database = [
-      "The last person to accuse me reminds me of my killer.",
-      "My killer was one of the early voters in today's tribunal.",
+      "I saw the shadow of $suspectName near my door tonight.",
+      "My dying breath points to $suspectName as the killer.",
       "The player sitting adjacent to $suspectName seems innocent.",
-      "I noticed a cold gaze from the player who spoke first today.",
       "A quiet citizen is being framed; do not trust $suspectName.",
-      "My killer avoided casting a ballot in the previous day trial.",
       "Do not trust the one who defended $suspectName in discussions.",
-      "I suspect the Doctor did not visit the most vulnerable target.",
-      "A neutral mastermind is enjoying our divisions.",
-      "Look closely at the player who initiated the accusations yesterday.",
-      "My killer did not vote during the first day tribunal.",
-      "The shadow that visited me wears a silver mask.",
       "The innocent are being framed by $suspectName's silver tongue.",
-      "I don't think the Doctor protected the right person.",
-      "Someone I argued with isn't the killer.",
-      "My killer is hiding in plain sight.",
-      "The alignment of the quietest player is suspicious.",
-      "Look at the players who skipped their votes.",
-      "The killer is among the people who spoke the least.",
-      "I saw a shadow near the eastern district of the table.",
-      "A protective shield was misplaced tonight.",
-      "The Jester is watching our moves with a grin.",
-      "The threats are closer than you think.",
-      "The one who initiated the last vote holds a dark secret.",
-      "The innocent are being framed by a silver tongue.",
-      "A neutral player is manipulating our divisions."
+      "I saw $suspectName slipping away into the shadows.",
+      "Listen to me town: $suspectName was near the scene tonight.",
     ];
 
     // Select dynamic template
